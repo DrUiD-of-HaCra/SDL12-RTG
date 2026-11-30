@@ -551,6 +551,13 @@ static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
 		return (-1);
 	}
 
+#undef current_w
+#undef current_h
+    this->info.current_w=SDL_Display->Width;
+    this->info.current_h=SDL_Display->Height;
+#define current_w (this->hidden->current_w)
+#define current_h (this->hidden->current_h)
+
 	D(bug("Checking if we are using a CGX native display...\n"));
 
 	if ( !IsCyberModeID(GetVPModeID(&SDL_Display->ViewPort))) {  //selden reach
@@ -754,7 +761,10 @@ static void CGX_SetSizeHints(_THIS, int w, int h, Uint32 flags) {
 	if ( flags & SDL_RESIZABLE ) {
 		WindowLimits(SDL_Window, 32, 32, 4096, 4096);
 	} else {
-		WindowLimits(SDL_Window, w, h, w, h);
+        /* Intuition limits include borders; SDL sizes describe the client. */
+        int outerw=w+SDL_Window->BorderLeft+SDL_Window->BorderRight;
+        int outerh=h+SDL_Window->BorderTop+SDL_Window->BorderBottom;
+        WindowLimits(SDL_Window,outerw,outerh,outerw,outerh);
 	}
 	if ( flags & SDL_FULLSCREEN ) {
 		flags &= ~SDL_RESIZABLE;
@@ -901,7 +911,7 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
 			}
 			SDL_Window = OpenWindowTags(NULL, WA_Left, left, WA_Top, top, WA_Width, w, WA_Height, h,
 										WA_Flags, WFLG_ACTIVATE | WFLG_RMBTRAP | WFLG_BORDERLESS | WFLG_REPORTMOUSE,
-										WA_IDCMP, IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
+										WA_IDCMP, IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
 										WA_CustomScreen, (ULONG)SDL_Display,
 										TAG_DONE);
 			if ( SDL_Window) {
@@ -919,7 +929,7 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
 
 			SDL_Window = OpenWindowTags(NULL, WA_Left, left, WA_Top, top, WA_InnerWidth, w, WA_InnerHeight, h,
 										WA_Flags, WFLG_REPORTMOUSE | WFLG_ACTIVATE | WFLG_RMBTRAP | ((flags & SDL_NOFRAME) ? 0 : (WFLG_DEPTHGADGET | WFLG_CLOSEGADGET | WFLG_DRAGBAR | ((flags & SDL_RESIZABLE) ? WFLG_SIZEGADGET | WFLG_SIZEBBOTTOM : 0))),
-										WA_IDCMP, IDCMP_RAWKEY | IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_NEWSIZE | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
+										WA_IDCMP, IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_NEWSIZE | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
 										WA_PubScreen, (ULONG)SDL_Display,
 										WA_GimmeZeroZero, gzz,
 										TAG_DONE);
@@ -1011,12 +1021,23 @@ int CGX_ResizeWindow(_THIS,
 	D(bug("CGX_ResizeWindow\n"));
 	if ( !SDL_windowid) {
 		/* Resize the window manager window */
+		int outerw=w+SDL_Window->BorderLeft+SDL_Window->BorderRight;
+		int outerh=h+SDL_Window->BorderTop+SDL_Window->BorderBottom;
+		int attempts;
 		CGX_SetSizeHints(this, w, h, flags);
 		current_w = w;
 		current_h = h;
 
-		ChangeWindowBox(SDL_Window, SDL_Window->LeftEdge, SDL_Window->TopEdge, w + SDL_Window->BorderLeft + SDL_Window->BorderRight,
-						h + SDL_Window->BorderTop + SDL_Window->BorderBottom);
+		ChangeWindowBox(SDL_Window, SDL_Window->LeftEdge, SDL_Window->TopEdge, outerw,outerh);
+        /* Intuition processes ChangeWindowBox asynchronously. An immediate
+         * first update otherwise clips the new image to the old layer. */
+        for(attempts=0;attempts<50;attempts++){
+            if(SDL_Window->Width==outerw&&SDL_Window->Height==outerh)break;
+            Delay(1);
+        }
+        if(SDL_Window->Width!=outerw||SDL_Window->Height!=outerh){
+            SDL_SetError("Intuition did not accept requested client size");return -1;
+        }
 
 		screen->w = w;
 		screen->h = h;
@@ -1045,6 +1066,7 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 
 	if ((flags & SDL_FULLSCREEN) || (current && current->flags & SDL_FULLSCREEN && !(flags & SDL_FULLSCREEN)))
 		needcreate = 1;
+    if(current&&((current->flags^flags)&(SDL_RESIZABLE|SDL_NOFRAME)))needcreate=1;
 
 // Check if we need to close an already existing videomode...
 	if ( current && current->flags & SDL_FULLSCREEN && !(flags & SDL_FULLSCREEN)) {
@@ -1316,7 +1338,7 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 	}
 #endif
 
-	current->flags |= (flags & SDL_RESIZABLE); // Resizable only if the user asked it
+    current->flags=(current->flags&~(SDL_RESIZABLE|SDL_NOFRAME))|(flags&(SDL_RESIZABLE|SDL_NOFRAME));
 
 	done:
 	Delay(1);
@@ -1433,24 +1455,15 @@ static void SetSingleColor(Uint32 fmt, unsigned char r, unsigned char g, unsigne
 
 /* Update the current mouse state and position */
 static void CGX_UpdateMouse(_THIS) {
-	/* Lock the event thread, in multi-threading environments */
-	SDL_Lock_EventThread();
-
-	if ( currently_fullscreen) {
-		SDL_PrivateAppActive(1, SDL_APPMOUSEFOCUS);
-		SDL_PrivateMouseMotion(0, 0, SDL_Display->MouseX, SDL_Display->MouseY);
-	} else {
-		if ( SDL_Display->MouseX >= (SDL_Window->LeftEdge/*+SDL_Window->BorderLeft*/) && SDL_Display->MouseX < (SDL_Window->LeftEdge + SDL_Window->Width/*-SDL_Window->BorderRight*/) &&
-			 SDL_Display->MouseY >= (SDL_Window->TopEdge/*+SDL_Window->BorderLeft*/) && SDL_Display->MouseY < (SDL_Window->TopEdge + SDL_Window->Height/*-SDL_Window->BorderBottom*/)
-				) {
-			SDL_PrivateAppActive(1, SDL_APPMOUSEFOCUS);
-			SDL_PrivateMouseMotion(0, 0, SDL_Display->MouseX - SDL_Window->LeftEdge/*-SDL_Window->BorderLeft*/,
-								   SDL_Display->MouseY - SDL_Window->TopEdge/*-SDL_Window->BorderTop*/);
-		} else {
-			SDL_PrivateAppActive(0, SDL_APPMOUSEFOCUS);
-		}
-	}
-	SDL_Unlock_EventThread();
+    int x,y;
+    SDL_Lock_EventThread();
+    x=SDL_Display->MouseX-SDL_Window->LeftEdge-SDL_Window->BorderLeft;
+    y=SDL_Display->MouseY-SDL_Window->TopEdge-SDL_Window->BorderTop;
+    if(x>=0&&y>=0&&x<current_w&&y<current_h){
+        SDL_PrivateAppActive(1,SDL_APPMOUSEFOCUS);
+        SDL_PrivateMouseMotion(0,0,x,y);
+    }else SDL_PrivateAppActive(0,SDL_APPMOUSEFOCUS);
+    SDL_Unlock_EventThread();
 }
 
 static int CGX_SetColors(_THIS, int firstcolor, int ncolors, SDL_Color *colors) {

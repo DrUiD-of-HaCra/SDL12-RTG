@@ -40,9 +40,11 @@ python tests/compare_results.py
 
 The baseline is built from the local tag with the same compiler and flags.
 Native tests run in an isolated WinUAE profile (Amiga SDL FORK TEST).
-942 regression cases cover RGB layout pairs, clipping, empty rectangles,
+1910 regression cases cover RGB layout pairs, clipping, empty rectangles,
 odd widths, padded/word-aligned rows, source/destination guards, color key,
-alpha copy/endpoints, overlapping self-copy, and 16-bit swap tails.
+alpha copy/endpoints, overlapping self-copy, and 16-bit swap tails. New cases
+cover padded/clipped surface/pixel alpha, key+alpha, native IDCMP events,
+816 audio mixer cases and SDL versus Intuition window flags/client geometry.
 Nine 640x480 RAM-to-RAM benchmarks run through SDL_BlitSurface; baseline
 and fork must have identical deterministic output checksums.
 Each timed case runs for at least 0.4 seconds after a warmup blit.
@@ -54,12 +56,35 @@ Physical 68020/030/040/060 hardware validation remains outstanding.
 
 Next measured priorities
 ------------------------
-1. Alpha and color-key conversions into the RGBX RTG layout currently use
-   generic loops. Add specialized paths only with alpha rounding, key and
-   clipping reference tests; retain an unoptimized build for comparison.
+1. Alpha into RGBX from XRGB/ARGB and RGBX/RGBA now uses specialized loops,
+   preserving the generic SDL 1.2 rounding. Color-key copy also has fast
+   32-bit paths. Other mask combinations retain the upstream fallbacks.
 2. Profile CGX upload separately from RAM conversion before changing locks,
    dirty rectangles, buffering or screen synchronization.
 3. Measure 8/16-bit palette conversion, stretch/scale and software audio
    mixing independently. No claim of improvements to these paths yet.
 4. CPU-specific assembly requires real-machine measurements; keep a generic
    68020 path and never infer support from the emulator alone.
+
+Window/event fixes (2026-11-30)
+-------------------------------
+Click events now use their own client coordinates even when mouse motion
+was coalesced in the same event pump, including clicks at x=0/y=0.
+Initial mouse position uses the same window border offsets. Refresh-window
+IDCMP is registered and handled using BeginRefresh/EndRefresh plus the SDL
+expose event (the classic Makefile previously omitted SDL_expose.c).
+The Ctrl+Alt shortcut checks qualifier bits rather than logical booleans.
+SDL_GetVideoInfo receives the desktop size at initialization.
+Window size limits now include borders, while SDL dimensions remain client
+dimensions. Resizable/no-frame changes recreate the native window and clear
+old surface flags. Resizing waits for Intuition to accept the new geometry
+before allowing the first draw, avoiding clipping to the old window layer.
+
+Audio correctness fixes
+-----------------------
+The 68k mixer entry points now use bounded scalar C loops. The old S8 asm
+did not sign-extend destination samples; 16-bit asm entered the loop with
+a one-byte buffer; asm also changed operands declared input-only. Tests
+cover signed clipping, both byte orders, volumes, zero/odd lengths and
+untouched guard bytes. Rounding matches the scalar SDL mixer (division
+toward zero). This is a correctness change; no audio speedup is claimed.

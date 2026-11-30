@@ -40,3 +40,19 @@ Full three-second AmiBench fill after integration: 158.110 fps at 640x480x32,
 475 frames / 3.004 s; CPU raster 1.271 ms, SDL + upload 5.046 ms per frame.
 Recorded as a new SDL12-RTG entry in AmiBench/results.csv. RTGDemo also
 passed: 240 frames, AHI playback, native libraries, 16-bit swap and shutdown.
+
+Second patch set: color key, alpha and event/audio correctness
+-----------------------------------------------------------
+colorkey-32        85.876 -> 4.397 ms/blit (19.53x)
+per-pixel-alpha    137.111 -> 18.658 ms/blit (7.35x)
+surface-alpha      117.407 -> 14.756 ms/blit (7.96x)
+All nine baseline/fork image hashes match; 1910 regression cases pass.
+Host wall time in WinUAE/JIT; this is not physical 68060 performance.
+See REVIEW-2026-11-30.txt for scope and fixes.
+
+Clean rebuild validation (same patch set)
+colorkey-32        100.275 -> 4.675 ms/blit (21.45x)
+per-pixel-alpha    158.262 -> 19.864 ms/blit (7.97x)
+surface-alpha      143.686 -> 15.470 ms/blit (9.29x)
+1910 PASS; timings vary with host scheduling/JIT warmup. Unmodified
+copy and 565 paths are controls, not attributed speed improvements.

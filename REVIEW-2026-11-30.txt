@@ -1,0 +1,41 @@
+Review scope: classic 68k paths used by AmiBench and RTGDemo
+=========================================================
+Reviewed SDL software blit dispatch, color key and alpha, CGX window sizing,
+update/refresh and mouse event translation, 68k audio mixing and AHI setup.
+This was a targeted review, not a claim that all SDL backends are audited.
+
+Implemented and tested
+---------------------
+- Color-key 32-bit shift/byte-swap/identity paths, honoring byte row strides.
+- Surface alpha, surface alpha + key, and pixel alpha into RGBX from
+  XRGB/ARGB or RGBX/RGBA. Unsupported masks keep the original fallback.
+- Exact generic SDL 1.2 alpha rounding retained for pixel compatibility.
+- Mouse buttons use the position of their own IDCMP event; initial mouse
+  coordinates use the same client border offsets as subsequent motion.
+- Modifier shortcuts use bit masks; Shift no longer triggers Ctrl+Alt.
+- IDCMP_REFRESHWINDOW handling, including the previously unlinked expose
+  implementation. BeginRefresh/EndRefresh pairs close the native refresh.
+- SDL initial desktop dimensions, border-inclusive fixed window limits,
+  correct resizable flags, and waiting for asynchronous native window resize.
+- 68k mixer signed S8, short S16 buffer safety and compiler operand contract.
+
+Evidence
+--------
+1910 native cases pass. Includes 144 additional clipped/padded alpha cases,
+816 mixer cases, queued native IDCMP motion/click/refresh/key events, and
+native window geometry/flag checks. All nine benchmark image hashes match
+the preserved baseline. tests/results/comparison.json records binary hashes.
+AmiBench separately reads pixels back from the actual Intuition RPort and
+compares the complete client image at five sizes and all seven UI tabs.
+This caught the asynchronous-resize clipping problem that SDL-only buffer
+checks did not detect.
+
+Observed remaining boundaries
+-----------------------------
+Alpha layouts beyond the explicit fast-path mask checks use generic code.
+SDL 1.2's generic alpha rounding differs from exact /255 compositing; these
+patches deliberately preserve existing output rather than silently change it.
+No new hardware blitter, 3D API or AMMX path is introduced. Direct framebuffer
+paths compiled only with Apollo flags were not activated or validated.
+Physical 68020/030/040/060 timing, GL, CD-ROM and joystick backends remain
+outside this run's verification. CPU-specific assembly needs hardware data.

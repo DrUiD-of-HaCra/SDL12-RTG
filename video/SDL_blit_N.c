@@ -2015,6 +2015,23 @@ RTG_BLIT32(BlitRTG32Right8, p >> 8)
 RTG_BLIT32(BlitRTG32Swap, SDL_Swap32(p & rgbmask))
 #undef RTG_BLIT32
 
+#define RTG_KEY32(NAME, EXPR) \
+static void NAME(SDL_BlitInfo *info) { \
+    int y,x; Uint8 *s=info->s_pixels,*d=info->d_pixels; \
+    Uint32 key=info->src->colorkey; \
+    Uint32 rgbmask=info->src->Rmask|info->src->Gmask|info->src->Bmask; \
+    for(y=0;y<info->d_height;y++){ \
+        const Uint32 *src=(const Uint32*)s; Uint32 *dst=(Uint32*)d; \
+        for(x=0;x<info->d_width;x++){Uint32 p=src[x];if(p!=key)dst[x]=(EXPR);} \
+        s+=info->d_width*4+info->s_skip;d+=info->d_width*4+info->d_skip; \
+    } \
+}
+RTG_KEY32(BlitRTGKeyLeft8,p<<8)
+RTG_KEY32(BlitRTGKeyRight8,p>>8)
+RTG_KEY32(BlitRTGKeySwap,SDL_Swap32(p & rgbmask))
+RTG_KEY32(BlitRTGKeyCopy,p & rgbmask)
+#undef RTG_KEY32
+
 static SDL_loblit RTG_Opaque32Blitter(SDL_PixelFormat *src, SDL_PixelFormat *dst)
 {
     if (src->BytesPerPixel != 4 || dst->BytesPerPixel != 4 || src->Amask || dst->Amask)
@@ -2522,6 +2539,15 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 	}
 	
 	if(blit_index == 1) {
+#if defined(__mc68000__) && !defined(SDL_DISABLE_RTG_FAST_BLITS)
+            blitfun=RTG_Opaque32Blitter(srcfmt,dstfmt);
+            if(blitfun==BlitRTG32Left8)return BlitRTGKeyLeft8;
+            if(blitfun==BlitRTG32Right8)return BlitRTGKeyRight8;
+            if(blitfun==BlitRTG32Swap)return BlitRTGKeySwap;
+            if(srcfmt->BytesPerPixel==4&&dstfmt->BytesPerPixel==4&&!srcfmt->Amask&&!dstfmt->Amask&&
+               srcfmt->Rmask==dstfmt->Rmask&&srcfmt->Gmask==dstfmt->Gmask&&srcfmt->Bmask==dstfmt->Bmask)
+                return BlitRTGKeyCopy;
+#endif
 	    /* colorkey blit: Here we don't have too many options, mostly
 	       because RLE is the preferred fast way to deal with this.
 	       If a particular case turns out to be useful we'll add it. */

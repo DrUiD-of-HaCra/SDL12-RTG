@@ -14,7 +14,7 @@ def read(kind):
     log = (RESULTS / f'{kind}.log').read_text()
     assert 'PASS: SDL tests completed' in log and 'FAIL' not in log, log
     if kind == 'fork':
-        assert 'PASS 942 regression cases' in log, log
+        assert 'PASS 1910 regression cases' in log, log
     rows = list(csv.DictReader((RESULTS / f'{kind}.csv').open(newline='')))
     assert len(rows) == len(EXPECTED) and {r['test'] for r in rows} == EXPECTED
     for r in rows:
@@ -37,7 +37,7 @@ hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
           for p in [ROOT/'build/baseline/libSDL.a', ROOT/'libSDL.a',
                     ROOT/'tests/bin/SDLTests-baseline', ROOT/'tests/bin/SDLTests-fork']}
 report = dict(environment='WinUAE 68060, JIT 16384 KiB; host wall time; 640x480 RAM surfaces',
-              target='68020 + FPU; GCC16; O2; nix20', correctness_cases=942,
+              target='68020 + FPU; GCC16; O2; nix20', correctness_cases=1910,
               checksums_match=True, measurements=rows, sha256=hashes)
 (RESULTS/'comparison.json').write_text(json.dumps(report, indent=2)+'\n')
 print('PASS: regression log, nine measurements and all pixel checksums validated')

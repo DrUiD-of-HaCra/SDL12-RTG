@@ -3,12 +3,23 @@
 #include <SDL/SDL.h>
 #include <exec/types.h>
 #include <devices/timer.h>
+#include <devices/inputevent.h>
 #include <proto/timer.h>
+#include <proto/exec.h>
+#include <proto/intuition.h>
+#include <proto/cybergraphics.h>
+#include <cybergraphx/cybergraphics.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 unsigned long __stack=1048576;
 extern void bcopy_swap2(void *,void *,int);
+extern struct Window *SDL_AmigaWindowAddr(void);
+extern int skipframe;
+extern void SDL_MixAudio_m68k_U8(char*,char*,long,long,char*);
+extern void SDL_MixAudio_m68k_S8(char*,char*,long,long);
+extern void SDL_MixAudio_m68k_S16MSB(short*,short*,long,long);
+extern void SDL_MixAudio_m68k_S16LSB(short*,short*,long,long);
 static unsigned checks=0;
 static const Uint32 layouts[4][3]={
  {0x00ff0000,0x0000ff00,0x000000ff}, /* XRGB */
@@ -101,11 +112,108 @@ static int swap_tail(void){
  Uint16 src[40],dst[40];unsigned n,i;for(i=0;i<40;i++)src[i]=0x1200+i*37;
  for(n=0;n<=32;n++){for(i=0;i<40;i++)dst[i]=0xbeef;bcopy_swap2(dst+1,src+1,n*2);for(i=0;i<40;i++){Uint16 wanted=(i>=1&&i<n+1)?SDL_Swap16(src[i]):0xbeef;if(dst[i]!=wanted){puts("FAIL 16-bit swap/tail guard");return 0;}}checks++;}return 1;
 }
+static int alpha_matrix(void){
+ const int widths[]={1,3,17,65},alphas[]={0,1,127,128,254,255};int sf,type,wi,ai;
+ for(sf=0;sf<2;sf++)for(type=0;type<3;type++)for(wi=0;wi<4;wi++)for(ai=0;ai<6;ai++){
+  int w=widths[wi],h=3,sp=w*4+6,dp=(w+4)*4+10,x,y,ok=1;unsigned dn=dp*5+68,sn=sp*h+68;
+  Uint8 *sm=malloc(sn),*dm=malloc(dn),*expected=malloc(dn);SDL_Surface*s,*d;SDL_Rect dest={1,1,0,0},clip={2,1,w,3};
+  Uint32 am=type==2?(sf==0?0xff000000:0xff):0,key,mask=0xffffff00;unsigned sh;
+  if(!sm||!dm||!expected)return 0;memset(sm,0x6b,sn);memset(dm,0xa5,dn);
+  s=SDL_CreateRGBSurfaceFrom(sm+34,w,h,32,sp,layouts[sf][0],layouts[sf][1],layouts[sf][2],am);
+  d=SDL_CreateRGBSurfaceFrom(dm+34,w+4,5,32,dp,0xff000000,0xff0000,0xff00,0);
+  if(!s||!d)return 0;pattern(s);pattern(d);key=get32(s,0,0);
+  if(type==1){for(y=0;y<h;y++)for(x=0;x<w;x++)if((x+y)%3==0)put32(s,x,y,key);SDL_SetColorKey(s,SDL_SRCCOLORKEY,key);}
+  if(type==2)for(y=0;y<h;y++)for(x=0;x<w;x++){Uint32 p=get32(s,x,y);put32(s,x,y,(p&~am)|((Uint32)alphas[(x+y+ai)%6]<<s->format->Ashift));}
+  SDL_SetAlpha(s,SDL_SRCALPHA,alphas[ai]);SDL_SetClipRect(d,&clip);memcpy(expected,dm,dn);sh=hash_bytes(sm,sn);
+  for(y=0;y<h;y++)for(x=1;x<w;x++){
+   Uint8 sr,sg,sb,sa,dr,dg,db;Uint32 p=get32(s,x,y),out;unsigned a;
+   if(type==1&&p==key)continue;
+   SDL_GetRGBA(p,s->format,&sr,&sg,&sb,&sa);SDL_GetRGB(get32(d,x+1,y+1),d->format,&dr,&dg,&db);
+   a=type==2?sa:alphas[ai];if(!a)continue;
+   if(type!=2&&a==255){dr=sr;dg=sg;db=sb;}else{
+    /* SDL 1.2 generic rounding: ceil((src-dst)*alpha / 256). */
+    {int delta=((int)sr-dr)*(int)a+255;dr+=delta>=0?delta/256:-((-delta+255)/256);}
+    {int delta=((int)sg-dg)*(int)a+255;dg+=delta>=0?delta/256:-((-delta+255)/256);}
+    {int delta=((int)sb-db)*(int)a+255;db+=delta>=0?delta/256:-((-delta+255)/256);}
+   }
+   out=SDL_MapRGB(d->format,dr,dg,db);memcpy(expected+34+(y+1)*dp+(x+1)*4,&out,4);
+  }
+  if(SDL_BlitSurface(s,0,d,&dest)<0)ok=0;
+  for(y=0;y<5;y++)for(x=0;x<w+4;x++){Uint32 want,p=get32(d,x,y);int off=34+y*dp+x*4;memcpy(&want,expected+off,4);if((p^want)&mask)ok=0;p=(p&mask)|(want&~mask);memcpy(dm+off,&p,4);}
+  if(memcmp(dm,expected,dn)||sh!=hash_bytes(sm,sn))ok=0;
+  if(!ok){printf("FAIL alpha matrix sf=%d type=%d width=%d alpha=%d\n",sf,type,w,alphas[ai]);return 0;}
+  SDL_FreeSurface(s);SDL_FreeSurface(d);free(sm);free(dm);free(expected);checks++;
+ }
+ puts("PASS padded/clipped alpha matrix: surface, key+alpha, pixel alpha");return 1;
+}
+static int native_window_events(void){
+ struct Window*w=SDL_AmigaWindowAddr();struct MsgPort*reply=CreateMsgPort();SDL_Event event;int i,j,seen,oldskip=skipframe;
+ const int positions[3][2]={{0,0},{19,23},{319,255}};
+ if(!w||!reply)return 0;
+ while(SDL_PollEvent(&event)){}
+ for(i=0;i<3;i++){
+  struct IntuiMessage msgs[3];memset(msgs,0,sizeof(msgs));
+  for(j=0;j<3;j++){
+   msgs[j].ExecMessage.mn_Node.ln_Type=NT_MESSAGE;msgs[j].ExecMessage.mn_Length=sizeof(msgs[j]);msgs[j].ExecMessage.mn_ReplyPort=reply;msgs[j].IDCMPWindow=w;
+   msgs[j].Class=j?IDCMP_MOUSEBUTTONS:IDCMP_MOUSEMOVE;msgs[j].Code=j==2?IECODE_LBUTTON|IECODE_UP_PREFIX:IECODE_LBUTTON;
+   msgs[j].MouseX=w->BorderLeft+(j?positions[i][0]:150);msgs[j].MouseY=w->BorderTop+(j?positions[i][1]:150);
+   PutMsg(w->UserPort,(struct Message*)&msgs[j]);
+  }
+  seen=0;while(SDL_PollEvent(&event))if(event.type==SDL_MOUSEBUTTONDOWN||event.type==SDL_MOUSEBUTTONUP){
+   if(event.button.x!=positions[i][0]||event.button.y!=positions[i][1]){puts("FAIL native click coordinates");return 0;}seen++;
+  }
+  if(seen!=2)return 0;for(j=0;j<3;j++)if(!GetMsg(reply))return 0;checks++;
+ }
+ {struct IntuiMessage msg;memset(&msg,0,sizeof(msg));msg.ExecMessage.mn_ReplyPort=reply;msg.ExecMessage.mn_Length=sizeof(msg);msg.IDCMPWindow=w;
+  msg.Class=IDCMP_RAWKEY;msg.Qualifier=IEQUALIFIER_LSHIFT;msg.Code=0x25;PutMsg(w->UserPort,(struct Message*)&msg);
+  while(SDL_PollEvent(&event)){}if(!GetMsg(reply)||skipframe!=oldskip){puts("FAIL Shift triggered Ctrl+Alt shortcut");return 0;}checks++;
+  msg.Class=IDCMP_REFRESHWINDOW;PutMsg(w->UserPort,(struct Message*)&msg);seen=0;
+  while(SDL_PollEvent(&event))if(event.type==SDL_VIDEOEXPOSE)seen=1;
+  if(!GetMsg(reply)||!seen){puts("FAIL native window expose");return 0;}checks++;
+ }
+ DeleteMsgPort(reply);puts("PASS native click coordinates, modifier mask and window expose");return 1;
+}
+static int mixer_cases(void){
+ unsigned char src[48],dst[48],expected[48],copy[48],table[512];
+ const int volumes[]={0,1,63,64,127,128};int type,len,vi,i;
+ for(i=0;i<512;i++)table[i]=i<128?0:i-128>254?254:i-128;
+ for(type=0;type<4;type++)for(len=0;len<=33;len++)for(vi=0;vi<6;vi++){
+  int vol=volumes[vi];for(i=0;i<48;i++){src[i]=(i*73+131)&255;dst[i]=(i*97+181)&255;}
+  memcpy(expected,dst,48);memcpy(copy,src,48);
+  for(i=0;vol&&i<len;i+=type<2?1:2){
+   int a,b,v;if(type<2){a=src[4+i];b=expected[4+i];if(type==0)expected[4+i]=table[b+(a-128)*vol/128+128];else{
+    if(a>=128)a-=256;if(b>=128)b-=256;v=b+a*vol/128;expected[4+i]=v>127?127:v< -128?-128:v;
+   }}else if(i+1<len){
+    int lo=type==3?0:1,hi=1-lo;
+    a=src[4+i+lo]+256*src[4+i+hi];b=expected[4+i+lo]+256*expected[4+i+hi];
+    if(a>=32768)a-=65536;if(b>=32768)b-=65536;v=b+a*vol/128;
+    if(v>32767)v=32767;if(v< -32768)v= -32768;
+    expected[4+i+lo]=(unsigned)v;expected[4+i+hi]=(unsigned)v/256;
+   }
+  }
+  if(type==0)SDL_MixAudio_m68k_U8((char*)dst+4,(char*)src+4,len,vol,(char*)table);
+  if(type==1)SDL_MixAudio_m68k_S8((char*)dst+4,(char*)src+4,len,vol);
+  if(type==2)SDL_MixAudio_m68k_S16MSB((short*)(dst+4),(short*)(src+4),len,vol);
+  if(type==3)SDL_MixAudio_m68k_S16LSB((short*)(dst+4),(short*)(src+4),len,vol);
+  if(memcmp(dst,expected,48)||memcmp(src,copy,48)){printf("FAIL mixer type=%d len=%d volume=%d\n",type,len,vol);return 0;}checks++;
+ }
+ puts("PASS 816 mixer cases: signed samples, endian order, odd/zero lengths and guards");return 1;
+}
+static int window_flags(void){
+ int resize;for(resize=1;resize>=0;resize--){
+  SDL_Surface*s=SDL_SetVideoMode(320,256,32,resize?SDL_RESIZABLE:0);struct Window*w=SDL_AmigaWindowAddr();
+  if(!s||!w||!!(s->flags&SDL_RESIZABLE)!=resize||!!(w->Flags&WFLG_SIZEGADGET)!=resize){puts("FAIL SDL/native resizable flags");return 0;}checks++;
+ }
+ {SDL_Surface*s=SDL_SetVideoMode(319,239,32,0);struct Window*w=SDL_AmigaWindowAddr();SDL_Delay(20);
+  if(!s||!w||w->Width-w->BorderLeft-w->BorderRight!=319||w->Height-w->BorderTop-w->BorderBottom!=239){puts("FAIL SDL/native fixed-window client size");return 0;}checks++;
+ }
+ puts("PASS SDL/native resizable flags and fixed-window client geometry");return 1;
+}
 static int correctness(void){
  const int widths[]={1,2,3,7,16,17,31,65,641};int s,d,w,c,k;
  for(s=0;s<4;s++)for(d=0;d<4;d++)for(w=0;w<9;w++)for(c=0;c<3;c++)for(k=0;k<2;k++)if(!rectangle_case(s,d,widths[w],c,k))return 0;
  puts("PASS format matrix, clipping, empty rectangles, pitches, guards, colorkey");
- if(!alpha_copy()||!alpha_blend()||!overlapping_copy()||!swap_tail())return 0;
+ if(!alpha_copy()||!alpha_blend()||!overlapping_copy()||!swap_tail()||!alpha_matrix()||!native_window_events()||!mixer_cases()||!window_flags())return 0;
  printf("PASS %u regression cases\n",checks);return 1;
 }
 static int benchmark(FILE*out,const char*name,int sf,int df,int type){

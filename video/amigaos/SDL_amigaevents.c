@@ -183,7 +183,7 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 	int class = msg->Class, code = msg->Code;
 	int posted;
 	int qual = msg->Qualifier;
-	APTR *fh = 0;
+	BPTR fh = 0;
 
 	posted = 0;
 
@@ -249,10 +249,13 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 
 			/* Mouse button press? */
 		case IDCMP_MOUSEBUTTONS:
-
-
+            /* Motion is coalesced until the end of the pump. Flush the event's
+             * own position before the button, including zero coordinates. */
+            SDL_PrivateMouseMotion(0,0,msg->MouseX-SDL_Window->BorderLeft,
+                                       msg->MouseY-SDL_Window->BorderTop);
+            mousex=mousey=-16000;
 			if ( !(code & IECODE_UP_PREFIX)) {
-				if ( msg->MouseX < SDL_Window->BorderLeft || msg->MouseY < 0 || msg->MouseX >= (current_w + SDL_Window->BorderLeft) || msg->MouseY >= (current_h + SDL_Window->BorderTop)) {
+				if ( msg->MouseX < SDL_Window->BorderLeft || msg->MouseY < SDL_Window->BorderTop || msg->MouseX >= (current_w + SDL_Window->BorderLeft) || msg->MouseY >= (current_h + SDL_Window->BorderTop)) {
 					break;
 				}
 				posted = SDL_PrivateMouseButton(SDL_PRESSED,
@@ -269,7 +272,7 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 		case IDCMP_RAWKEY:
 
 			/* Key press? */
-			if ((msg->Qualifier && IEQUALIFIER_LALT) && (msg->Qualifier && IEQUALIFIER_CONTROL) && (code == 0x25)) {
+			if ((msg->Qualifier & IEQUALIFIER_LALT) && (msg->Qualifier & IEQUALIFIER_CONTROL) && (code == 0x25)) {
 				extern int skipframe, toggle;
 
 				if ( skipframe == 0 ) {
@@ -386,6 +389,12 @@ printf("MapNotify!\n");
 #endif
 
 			/* Have we been resized? */
+		case IDCMP_REFRESHWINDOW:
+            BeginRefresh(SDL_Window);
+            CGX_RefreshDisplay(this);
+            EndRefresh(SDL_Window,TRUE);
+            posted=SDL_PrivateExpose();
+            break;
 		case IDCMP_NEWSIZE:
 			SDL_PrivateResize(SDL_Window->Width - SDL_Window->BorderLeft - SDL_Window->BorderRight,
 							  SDL_Window->Height - SDL_Window->BorderTop - SDL_Window->BorderBottom);

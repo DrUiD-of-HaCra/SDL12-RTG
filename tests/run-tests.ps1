@@ -13,7 +13,7 @@ $profile=[IO.File]::ReadAllText("$root\dev\machine\Development.uae").Replace('Am
 [IO.File]::WriteAllText("$machine\dh0\S\Developer-Autorun","Wait 5`nExecute Projects:SDL12-RTG/tests/AutoRun`n",[Text.Encoding]::ASCII)
 $oldPipe=$env:AMIGA_IPC_PIPE
 try{foreach($pipe in (Get-ChildItem '\\.\pipe\'|Where-Object Name -Match '^WinUAE(_[0-9]+)?$')){
- $env:AMIGA_IPC_PIPE=$pipe.Name;$reply=(& python $ipc 'CFG config_description' 2>$null)-join "`n"
+ $env:AMIGA_IPC_PIPE=$pipe.Name;try{$reply=(& python $ipc 'CFG config_description' 2>$null)-join "`n"}catch{continue}
  if($reply -match '(?m)^Amiga SDL FORK TEST\s*$'){ & python $ipc 'IPC_QUIT'|Out-Null;Start-Sleep -Milliseconds 700 }
 }}finally{$env:AMIGA_IPC_PIPE=$oldPipe}
 foreach($name in @('finished.txt','baseline.csv','baseline.log','fork.csv','fork.log')){
@@ -40,6 +40,6 @@ if($LASTEXITCODE -ne 0){throw 'SDL result comparison failed'}
 # Close only the isolated SDL test profile; leave the user's systems running.
 $oldPipe=$env:AMIGA_IPC_PIPE
 try{foreach($pipe in (Get-ChildItem '\\.\pipe\'|Where-Object Name -Match '^WinUAE(_[0-9]+)?$')){
- $env:AMIGA_IPC_PIPE=$pipe.Name;$reply=(& python $ipc 'CFG config_description' 2>$null)-join "`n"
+ $env:AMIGA_IPC_PIPE=$pipe.Name;try{$reply=(& python $ipc 'CFG config_description' 2>$null)-join "`n"}catch{continue}
  if($reply -match '(?m)^Amiga SDL FORK TEST\s*$'){ & python $ipc 'IPC_QUIT'|Out-Null }
 }}finally{$env:AMIGA_IPC_PIPE=$oldPipe}
