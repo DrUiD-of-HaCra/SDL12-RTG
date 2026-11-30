@@ -30,7 +30,7 @@
 
 #ifdef SAVE_RCSID
 static char rcsid =
- "@(#) $Id: SDL_systimer.c,v 1.4 2008/09/29 20:54:05 r� Exp $";
+ "@(#) $Id: SDL_systimer.c,v 1.4 2008/09/29 20:54:05 r? Exp $";
 #endif
 
 #include <SDL.h>
@@ -82,7 +82,7 @@ static char rcsid =
 extern struct ExecBase *SysBase;
 
 static struct timeval basetime;
-struct Library *TimerBase;
+struct Device *TimerBase;
 
 struct Task *OwnerTask;
 struct timerequest *TimerReq[2];         /* Local copy! */
@@ -166,7 +166,7 @@ LONG time_delay(struct timeval *tv, LONG unit) {
 struct timerequest *TimerIO_2;
 struct MsgPort *TimerMP_2;
 
-gettimerbase() {
+static void gettimerbase(void) {
 	long error;
 	atexit(SDL_Quit);
 	if ( TimerMP_2 = CreateMsgPort()) {
@@ -174,7 +174,7 @@ gettimerbase() {
 			/* Open with UNIT_VBLANK, but any unit can be used */
 			if ( !(error = OpenDevice(TIMERNAME, UNIT_MICROHZ, (struct IORequest *)TimerIO_2, 0L))) {
 				/* Issue the command and wait for it to finish, then get the reply */
-				TimerBase = (struct Library *)TimerIO_2->tr_node.io_Device;
+				TimerBase = (struct Device *)TimerIO_2->tr_node.io_Device;
 
 				TimerReq[0] = TimerIO_2;
 				TimerReq[1] = TimerIO_2;
@@ -245,7 +245,7 @@ void SDL_Delay(Uint32 ms) {
 /* Data to handle a single periodic alarm */
 static int timer_alive = 0;
 static SDL_Thread *timer_thread = NULL;
-struct Library *TimerBase;
+struct Device *TimerBase;
 
 int RunTimer(void *unused) {
 	struct timeval tv;

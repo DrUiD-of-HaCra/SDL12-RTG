@@ -100,7 +100,7 @@ Uint32 SDL_Swap2x16_b(Uint32 x) {
 #ifdef APOLLO_BLIT
 	__asm__("rorw #8,%0\n\tswap %0\n\trorw #8,%0\n\tswap %0\t\n" : "=d" (x) :  "0" (x) : "cc");
 #else
-	x = (x >> 24) | ((x >> 8) & 0xff00) | ((x << 8) & 0xff0000) | (x << 24);
+	x = ((x >> 8) & 0x00ff00ffUL) | ((x << 8) & 0xff00ff00UL);
 #endif
 	return x;
 }
@@ -123,19 +123,16 @@ void bcopy_swap2(APTR dst, APTR src, int size) {
 		} while ( size >= 16 );
 	}
 	if ( size > 0 ) {
-		UWORD *s, *d;
-
-		s = src;
-		d = dst;
+		UWORD *tail_s = (UWORD *)s, *tail_d = (UWORD *)d;
 
 		do {
 			//UWORD a = *s;
 
 			//*d = ((a >> 8) & 0xff) | ((a & 0xff) << 8);
-			*d = SDL_Swap16(*s);
+			*tail_d = SDL_Swap16(*tail_s);
 
-			s++;
-			d++;
+			tail_s++;
+			tail_d++;
 			size -= 2;
 		} while ( size > 0 );
 	}

@@ -53,7 +53,9 @@ GOBJS = audio/SDL_audio.go audio/SDL_audiocvt.go audio/SDL_mixer.go audio/SDL_mi
 VFLAGS = -devpac -I$(PREFX)/m68k-amigaos/ndk-include -Fhunk
 GCCFLAGS += -DAPOLLO_BLIT -I./video/apollo
 #GCCFLAGS += -DAPOLLO_BLITDBG
+ifeq ($(ENABLE_APOLLO),1)
 GOBJS += video/apollo/blitapollo.ao video/apollo/apolloammxenable.ao video/apollo/colorkeyapollo.ao
+endif
 
 %.ao: %.asm
 	$(VASM) $(VFLAGS) -o $@ $*.asm

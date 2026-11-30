@@ -1,0 +1,11 @@
+# Reproducible classic 68k build for AmigaDev GCC 16 / Windows.
+include Makefile
+PREFX := C:/Ami/dev/toolchain
+CC := $(PREFX)/bin/m68k-amigaos-gcc.exe
+AS := $(PREFX)/bin/m68k-amigaos-as.exe
+AR := $(PREFX)/bin/m68k-amigaos-ar.exe
+RL := $(PREFX)/bin/m68k-amigaos-ranlib.exe
+SHELL := C:/Ami/dev/git/usr/bin/sh.exe
+CPU := 68020
+GCCFLAGS := -I./include -I./include/SDL -O2 -fomit-frame-pointer -mcpu=$(CPU) -mhard-float -mcrt=nix20 -std=gnu99 -fcommon -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -DNOIXEMUL -D_HAVE_STDINT_H -DNO_AMIGADEBUG
+GOBJS := $(filter-out %.ao,$(GOBJS))

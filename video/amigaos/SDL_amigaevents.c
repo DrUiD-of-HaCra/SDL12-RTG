@@ -64,7 +64,7 @@ struct MsgPort *ConPort = NULL;
 */
 #define MOUSE_FUDGE_FACTOR    8
 
-SDL_AmigaNoLowerTaskpri() {
+void SDL_AmigaNoLowerTaskpri(void) {
 	_sdl_no_lower_taskpri = 1;
 }
 
@@ -423,7 +423,7 @@ printf("MapNotify!\n");
 void amiga_PumpEvents(_THIS) {
 	int pending;
 	struct IntuiMessage *m;
-	if ((!SDL_Window) || (!SDL_Window->UserPort))return 0;
+	if ((!SDL_Window) || (!SDL_Window->UserPort))return;
 	mousex = -16000; // to collect only the last mousepos and detect if a mousemove have come.
 	mousey = -16000;
 	/* Keep processing pending events */

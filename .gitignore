@@ -3,3 +3,8 @@
 *.a
 /Default/
 .idea/
+*.ll
+*.o
+/build/
+/tests/bin/
+/tests/results/
