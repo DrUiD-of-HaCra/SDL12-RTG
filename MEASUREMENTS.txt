@@ -35,3 +35,8 @@ Fresh and reused SDL wrappers both now use the accelerated library.
 The main remaining conversion costs in this matrix are alpha and color key.
 Neither native RTG fill bandwidth nor hardware blitter speed is measured by
 this RAM conversion matrix. No claims yet for physical Amigas or AMMX.
+
+Full three-second AmiBench fill after integration: 158.110 fps at 640x480x32,
+475 frames / 3.004 s; CPU raster 1.271 ms, SDL + upload 5.046 ms per frame.
+Recorded as a new SDL12-RTG entry in AmiBench/results.csv. RTGDemo also
+passed: 240 frames, AHI playback, native libraries, 16-bit swap and shutdown.
