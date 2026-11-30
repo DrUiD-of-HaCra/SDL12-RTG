@@ -6,6 +6,9 @@ Baseline: rtg-baseline (241eb6c), same toolchain, existing correctness fixes.
 640x480 software surfaces; ordinary SDL_BlitSurface; >=0.4 s per case.
 These are host wall-clock times under emulation, not real 68060 performance.
 
+Historical first patch set (bb057d1; integration notes in 85d4588)
+---------------------------------------------------------------
+
 Case                 Baseline ms/blit   Fork ms/blit    Observed ratio
 XRGB -> RGBX                  85.422          4.553            18.76x
 RGBX -> XRGB                  80.403          1.277            62.94x
@@ -32,7 +35,8 @@ One-second application fill test: 136.49 fps including raster and polling.
 Benchmarks/Results redraws: 16.078 / 16.241 ms (four redraws each).
 Fresh and reused SDL wrappers both now use the accelerated library.
 
-The main remaining conversion costs in this matrix are alpha and color key.
+At this stage the remaining conversion costs were alpha and color key;
+the second patch set below accelerates those paths.
 Neither native RTG fill bandwidth nor hardware blitter speed is measured by
 this RAM conversion matrix. No claims yet for physical Amigas or AMMX.
 
@@ -50,9 +54,12 @@ All nine baseline/fork image hashes match; 1910 regression cases pass.
 Host wall time in WinUAE/JIT; this is not physical 68060 performance.
 See REVIEW-2026-11-30.txt for scope and fixes.
 
-Clean rebuild validation (same patch set)
+Clean rebuild validation (bb50f62; current recorded source revision)
 colorkey-32        100.275 -> 4.675 ms/blit (21.45x)
 per-pixel-alpha    158.262 -> 19.864 ms/blit (7.97x)
 surface-alpha      143.686 -> 15.470 ms/blit (9.29x)
 1910 PASS; timings vary with host scheduling/JIT warmup. Unmodified
 copy and 565 paths are controls, not attributed speed improvements.
+Tracked raw logs, CSVs and binary SHA-256 values:
+validation/2026-11-30-bb50f62/ (see its README.txt for provenance).
+The earlier runs above are historical summaries, not this snapshot's data.

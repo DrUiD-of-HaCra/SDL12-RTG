@@ -14,11 +14,16 @@ It is not a no-FPU binary, OS4 port, or SDL2 compatibility layer.
 
 Baseline tag rtg-baseline preserves the previously working compiler fixes,
 classic build without Apollo assembly, and corrected 16-bit swap/tail copy.
-New work adds ordinary SDL_BlitSurface opaque 32-bit conversions for the
-XRGB/XBGR/RGBX/BGRX layouts. Selection checks all RGB masks and excludes
-alpha and color-key blending. Other formats retain upstream fallbacks.
+New work accelerates ordinary SDL_BlitSurface opaque and color-key 32-bit
+conversions for the XRGB/XBGR/RGBX/BGRX layouts. Separate specialized loops
+handle surface alpha, surface alpha + key and pixel alpha into RGBX from
+XRGB/ARGB or RGBX/RGBA, preserving generic SDL 1.2 rounding. Selection checks
+the masks and blending mode; other formats retain upstream fallbacks.
 An alpha-copy fix clears unused source bits and preserves per-pixel alpha
 when source and destination alpha layouts differ with blending disabled.
+Window/event repairs and the core 68k audio mixer fixes are also included.
+This mixer is part of libSDL itself, not the separate SDL_mixer add-on.
+CHANGE-INVENTORY.txt lists every changed file, commits and verification.
 
 Build / install from C:\Ami\Projects\SDL12-RTG
 ---------------------------------------------
@@ -48,7 +53,9 @@ cover padded/clipped surface/pixel alpha, key+alpha, native IDCMP events,
 Nine 640x480 RAM-to-RAM benchmarks run through SDL_BlitSurface; baseline
 and fork must have identical deterministic output checksums.
 Each timed case runs for at least 0.4 seconds after a warmup blit.
-See MEASUREMENTS.txt and tests/results/comparison.json for recorded data.
+See MEASUREMENTS.txt for the measurement history. The preserved, tracked
+logs, CSVs and binary hashes for bb50f62 are in validation/2026-11-30-bb50f62/.
+tests/results/comparison.json is disposable output from the latest local run.
 Measurements are WinUAE 68060/JIT host wall time, NOT physical CPU timings.
 They do not measure RTG upload or an entire application's frame time.
 Unmodified paths can vary with host scheduling and JIT warmup.
@@ -56,14 +63,11 @@ Physical 68020/030/040/060 hardware validation remains outstanding.
 
 Next measured priorities
 ------------------------
-1. Alpha into RGBX from XRGB/ARGB and RGBX/RGBA now uses specialized loops,
-   preserving the generic SDL 1.2 rounding. Color-key copy also has fast
-   32-bit paths. Other mask combinations retain the upstream fallbacks.
-2. Profile CGX upload separately from RAM conversion before changing locks,
+1. Profile CGX upload separately from RAM conversion before changing locks,
    dirty rectangles, buffering or screen synchronization.
-3. Measure 8/16-bit palette conversion, stretch/scale and software audio
+2. Measure 8/16-bit palette conversion, stretch/scale and software audio
    mixing independently. No claim of improvements to these paths yet.
-4. CPU-specific assembly requires real-machine measurements; keep a generic
+3. CPU-specific assembly requires real-machine measurements; keep a generic
    68020 path and never infer support from the emulator alone.
 
 Window/event fixes (2026-11-30)

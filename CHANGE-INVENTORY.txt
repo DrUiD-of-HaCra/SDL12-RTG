@@ -1,0 +1,117 @@
+SDL12-RTG change inventory and completeness audit, 2026-11-30
+==========================================================
+Repository: C:\Ami\Projects\SDL12-RTG, branch rtg-dev.
+Upstream: AmigaPorts/libSDL12, 324f6bc150eea7fbf25a0fb9a4d26f1ef6b9d984.
+This inventory describes source through bb50f62. The subsequent audit commit
+only updates documentation and preserves existing validation evidence.
+
+Scope and ownership
+-------------------
+All changed classic SDL sources and their build/test scripts live here.
+audio/SDL_mixer_m68k.c and .h implement the mixer inside core libSDL.a.
+They were already committed in bb50f62. The separate SDL_mixer add-on was
+not the subject of those repairs. No other SDL add-on is claimed as patched.
+AmiBench, AmiRender and RTGDemo are applications outside this repository.
+The alternate dev/sources/SDL-1.2-main OS4 tree is not the classic SDK build.
+
+Changed SDL implementation files (relative to upstream)
+------------------------------------------------------
+timer/amigaos/SDL_systimer.c [241eb6c]
+  Match TimerBase to the SDK's struct Device type; declare gettimerbase
+  static void. A legacy RCS string also has a character replacement.
+  Verification: classic build; timed native tests exercise SDL timers.
+video/amigaos/SDL_amigaevents.c [241eb6c, bb50f62]
+  Explicit void function declaration and valid void return; BPTR file handle.
+  Button events use their own client coordinates and clear pending motion;
+  border checks, bitwise Ctrl+Alt qualifier checks and refresh/expose handling.
+  Verification: native queued IDCMP coordinate, modifier and refresh tests.
+video/amigaos/SDL_cgxaccel.c [241eb6c]
+  Return 0 from the successful CGX_FillHWRect branch instead of bare return.
+  Verification: classic compiler build; no hardware-fill speed claim.
+video/amigaos/SDL_cgximage.c [241eb6c]
+  Swap bytes within each 16-bit word, not the entire 32-bit word; tail copy
+  continues from advanced pointers after full blocks.
+  Verification: 33 swap/tail cases in native SDL tests; RTGDemo integration.
+video/SDL_blit_N.c [bb057d1, bb50f62]
+  Opaque 32-bit shift/swap conversions and color-key shift/swap/identity
+  paths with RGB-mask checks and byte row strides. Clear unused source bits
+  on constant-alpha copy; preserve per-pixel alpha across differing layouts
+  when blending is disabled by selecting the generic alpha-copy path.
+  Verification: layout/clipping/pitch/guard/key/alpha-copy matrix and nine
+  deterministic baseline/fork image checksum comparisons.
+video/SDL_blit_A.c [bb50f62]
+  Specialized surface alpha, key + surface alpha and pixel alpha into RGBX
+  from XRGB/ARGB or RGBX/RGBA. Retain generic SDL 1.2 rounding and fallbacks.
+  Verification: endpoints and 144 additional clipped/padded alpha cases.
+audio/SDL_mixer_m68k.c [bb50f62]
+  Replace unsafe asm with bounded scalar U8/S8/S16BE/S16LE mixing: correct
+  signed destination samples, saturation, zero volume, odd/zero lengths and
+  division toward zero. Avoid input-only asm operand modification.
+audio/SDL_mixer_m68k.h [bb50f62]
+  Match the implementation's GNU classic-68k / non-ColdFire guard.
+  Verification for both files: 816 format/length/volume/sample/guard cases.
+  These are correctness fixes, not a measured audio performance improvement.
+video/amigaos/SDL_cgxvideo.c [bb50f62]
+  Register refresh events; report initial desktop dimensions; normalize
+  client mouse coordinates; include borders in fixed window size limits.
+  Recreate windows when resize/frame flags change and replace old flags.
+  Wait for asynchronous Intuition geometry changes before first drawing.
+  Verification: native window geometry/flag tests; external AmiBench checks
+  compare actual RPort pixels across five window sizes and seven UI tabs.
+
+Build, tests and repository support (all other changed files)
+-----------------------------------------------------------
+Makefile [241eb6c, bb50f62]
+  Gate Apollo assembly for the classic build; link events/SDL_expose.go.
+Makefile.windows, Build.cmd, build.ps1 [241eb6c]
+  Local GCC/make configuration; 68020-060 selection, FPU, build and SDK install.
+  Default: 68020, -O2 -mhard-float -mcrt=nix20 -std=gnu99 -fcommon.
+  build.ps1 was also updated in bb057d1.
+.gitattributes [241eb6c, bb057d1]
+  Source/script line endings; preserve four original GL files verbatim.
+.gitignore [241eb6c, bb057d1, 85d4588]
+  Exclude generated objects, libraries, builds and transient test results.
+tests/prepare-baseline.ps1 [bb057d1]
+  Prepare preserved rtg-baseline (241eb6c) with the same local toolchain.
+tests/build-tests.ps1 [bb057d1]
+  Build native tests against baseline and fork libraries.
+tests/run-tests.ps1 [bb057d1, bb50f62]
+  Run the isolated WinUAE test profile and collect output.
+tests/sdl-tests.c [bb057d1, bb50f62]
+  1910 regression cases and nine timed 640x480 RAM SDL_BlitSurface cases.
+  Baseline runs benchmarks only; the fork runs correctness and benchmarks.
+tests/compare_results.py [bb057d1, bb50f62]
+  Validate PASS logs, measurement durations, all nine output checksums;
+  record SHA-256 for both libraries and test executables.
+FORK-README.txt [bb057d1, bb50f62, audit update]
+  Scope, build/install/test instructions, current features and remaining work.
+MEASUREMENTS.txt [bb057d1, 85d4588, bb50f62, audit update]
+  Historical stages and measured observations, with emulator timing limits.
+REVIEW-2026-11-30.txt [bb50f62, audit update]
+  Targeted review findings, verification and untested areas.
+CHANGE-INVENTORY.txt, validation/2026-11-30-bb50f62/ [audit update]
+  This inventory and tracked copies of existing final native test evidence.
+
+Completeness checks performed
+-----------------------------
+Compared 652 upstream files with dev/sources/libSDL12-master, normalizing
+line endings. All five modified upstream files (Makefile, timer, events,
+CGX accel and image) have their fixes in this fork. The only additional
+source/build file in that reference copy, Makefile.windows, is also tracked.
+All 23 files changed between upstream and bb50f62 are covered above.
+Installed dev/sdk/lib/libSDL.a matches the fork library SHA-256 recorded in
+validation/2026-11-30-bb50f62/comparison.json. SDK public headers match this
+fork after line-ending normalization; no SDK-only public headers were found.
+dev/Rebuild-SDL.cmd is an external convenience wrapper forwarding to this
+repository's build.ps1 -Install; Build.cmd is the tracked entry point.
+dev/sdk/SDL-RTG-FORK.txt is an installed copy of FORK-README.txt.
+
+Reproduction and limits
+-----------------------
+Follow FORK-README.txt to build and run. The local toolchain, Amiga SDK,
+WinUAE machine/OS assets and application integration projects are external
+dependencies, not included in this source repository. Generated libraries
+are intentionally not committed; their hashes are preserved in the snapshot.
+The documentation audit revalidates existing logs, CSVs and binary hashes;
+it does not represent a new emulator run. Physical hardware measurements,
+other backends and additional alpha layouts remain outside this evidence.

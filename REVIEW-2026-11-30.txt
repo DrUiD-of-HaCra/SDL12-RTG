@@ -29,6 +29,10 @@ AmiBench separately reads pixels back from the actual Intuition RPort and
 compares the complete client image at five sizes and all seven UI tabs.
 This caught the asynchronous-resize clipping problem that SDL-only buffer
 checks did not detect.
+The raw native SDL results and binary hashes are preserved in Git under
+validation/2026-11-30-bb50f62/. CHANGE-INVENTORY.txt maps all changed files
+to commits and verification. AmiBench/RTGDemo remain separate applications;
+their integration checks are described here, not included as SDL sources.
 
 Observed remaining boundaries
 -----------------------------
