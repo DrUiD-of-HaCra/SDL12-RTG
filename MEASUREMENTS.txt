@@ -1,0 +1,37 @@
+SDL12-RTG measurements, 2026-11-30
+================================
+WinUAE 6.0.2, emulated 68060, JIT cache 16384 KiB.
+Libraries and tests compiled for 68020 + FPU, GCC 16 / -O2 / nix20.
+Baseline: rtg-baseline (241eb6c), same toolchain, existing correctness fixes.
+640x480 software surfaces; ordinary SDL_BlitSurface; >=0.4 s per case.
+These are host wall-clock times under emulation, not real 68060 performance.
+
+Case                 Baseline ms/blit   Fork ms/blit    Observed ratio
+XRGB -> RGBX                  85.422          4.553            18.76x
+RGBX -> XRGB                  80.403          1.277            62.94x
+XRGB -> BGRX                  89.207          1.286            69.36x
+RGBX -> XBGR                 103.075          1.287            80.12x
+XRGB copy                      0.619          0.601             1.03x
+32 -> RGB565                   0.396          0.400             0.99x
+Color key -> RGBX             87.218         85.207             1.02x
+Per-pixel alpha -> RGBX      147.491        133.054             1.11x
+Surface alpha -> RGBX        113.943        108.899             1.05x
+
+Only the first four paths received conversion optimizations. Differences in
+unmodified paths are run-to-run variation, not claimed improvements.
+An earlier run measured XRGB -> RGBX at 83.879 -> 5.577 ms (15.04x).
+All nine deterministic image checksums match between baseline and fork.
+942 native correctness cases passed. Logs/CSV/hashes: tests/results/.
+
+AmiBench integration uses SDL_BlitSurface for all depths, removing the app's
+custom 32-bit conversion loop. UI regression passed at 8/16/32 bpp, including
+scrollbars, result selection, event queue, CPU run/stop and cancellation.
+640x480x32 presentation profile: cached SDL setup 0.010 ms, conversion
+5.417 ms, CGX upload 0.620 ms, total 6.047 ms (12-frame mean).
+One-second application fill test: 136.49 fps including raster and polling.
+Benchmarks/Results redraws: 16.078 / 16.241 ms (four redraws each).
+Fresh and reused SDL wrappers both now use the accelerated library.
+
+The main remaining conversion costs in this matrix are alpha and color key.
+Neither native RTG fill bandwidth nor hardware blitter speed is measured by
+this RAM conversion matrix. No claims yet for physical Amigas or AMMX.

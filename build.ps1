@@ -12,8 +12,11 @@ try {
   & "$dev\make\ucrt64\bin\mingw32-make.exe" @args clean *> build/clean.log
   if($LASTEXITCODE -ne 0){throw 'SDL clean failed'}
  }
+ $ErrorActionPreference='Continue'
  & "$dev\make\ucrt64\bin\mingw32-make.exe" @args -j4 all *> build/build.log
- if($LASTEXITCODE -ne 0){Get-Content build/build.log -Tail 60;throw 'SDL compilation failed'}
+ $buildExit=$LASTEXITCODE
+ $ErrorActionPreference='Stop'
+ if($buildExit -ne 0){Get-Content build/build.log -Tail 60;throw 'SDL compilation failed'}
  [IO.File]::WriteAllText("$PSScriptRoot\build\config.txt",$config)
  Copy-Item libSDL.a "build/libSDL-$Cpu.a" -Force
  Write-Host "Built SDL12-RTG for $Cpu + FPU."

@@ -8,3 +8,5 @@
 /build/
 /tests/bin/
 /tests/results/
+/tests/AutoRun
+__pycache__/

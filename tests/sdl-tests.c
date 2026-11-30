@@ -1,0 +1,138 @@
+/* SDL12-RTG public-API regression and microbenchmark harness.
+ * LGPL-2.1-or-later, like the library. Runs on classic Amiga 68k. */
+#include <SDL/SDL.h>
+#include <exec/types.h>
+#include <devices/timer.h>
+#include <proto/timer.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+unsigned long __stack=1048576;
+extern void bcopy_swap2(void *,void *,int);
+static unsigned checks=0;
+static const Uint32 layouts[4][3]={
+ {0x00ff0000,0x0000ff00,0x000000ff}, /* XRGB */
+ {0xff000000,0x00ff0000,0x0000ff00}, /* RGBX */
+ {0x000000ff,0x0000ff00,0x00ff0000}, /* XBGR */
+ {0x0000ff00,0x00ff0000,0xff000000}  /* BGRX */
+};
+static double now(void){struct EClockVal t;ULONG hz=ReadEClock(&t);return ((double)t.ev_hi*4294967296.0+t.ev_lo)/hz;}
+static unsigned hash_bytes(const void *v,unsigned n){const unsigned char*p=v;unsigned h=2166136261U;while(n--)h=(h^*p++)*16777619U;return h;}
+static Uint32 get32(SDL_Surface*s,int x,int y){Uint32 p;memcpy(&p,(Uint8*)s->pixels+y*s->pitch+x*4,4);return p;}
+static void put32(SDL_Surface*s,int x,int y,Uint32 p){memcpy((Uint8*)s->pixels+y*s->pitch+x*4,&p,4);}
+static SDL_Surface* surface32(int w,int h,int layout,Uint32 alpha){return SDL_CreateRGBSurface(0,w,h,32,layouts[layout][0],layouts[layout][1],layouts[layout][2],alpha);}
+static void pattern(SDL_Surface*s){int x,y;Uint32 unused=~(s->format->Rmask|s->format->Gmask|s->format->Bmask|s->format->Amask);for(y=0;y<s->h;y++)for(x=0;x<s->w;x++)put32(s,x,y,SDL_MapRGBA(s->format,(x*31+y*13)&255,(x*17+y*91)&255,(x*7+y*43)&255,(x*53+y*7)&255)|(unused&0xa5a5a5a5));}
+
+static int rectangle_case(int sf,int df,int w,int clipcase,int key){
+ int h=7,dw=w+6,dh=10,spitch=w*4+6,dpitch=dw*4+10,x,y,ok=1;
+ unsigned sn=spitch*h+68,dn=dpitch*dh+68;
+ Uint8 *sb=malloc(sn),*db=malloc(dn),*expected=malloc(dn);SDL_Surface *s,*d;
+ SDL_Rect sr={0,0,w,h},dr={0,0,0,0},clip={0,0,dw,dh},original_s,original_d;
+ Uint32 ckey,mask;unsigned source_hash;
+ if(!sb||!db||!expected)return 0;memset(sb,0x6b,sn);memset(db,0xa5,dn);
+ /* +34 and row pitches exercise word-aligned but non-long-aligned addresses. */
+ s=SDL_CreateRGBSurfaceFrom(sb+34,w,h,32,spitch,layouts[sf][0],layouts[sf][1],layouts[sf][2],0);
+ d=SDL_CreateRGBSurfaceFrom(db+34,dw,dh,32,dpitch,layouts[df][0],layouts[df][1],layouts[df][2],0);
+ if(!s||!d)return 0;pattern(s);ckey=get32(s,0,0);
+ if(key){for(y=0;y<h;y++)for(x=0;x<w;x++)if((x+y)%4==0)put32(s,x,y,ckey);SDL_SetColorKey(s,SDL_SRCCOLORKEY,ckey);}
+ if(clipcase==1){sr.x=1;sr.y=1;sr.w=w>1?w-1:0;sr.h=5;dr.x=-1;dr.y=1;clip.x=2;clip.y=2;clip.w=w;clip.h=4;}
+ if(clipcase==2){sr.x=-2;sr.y=-1;sr.w=w+4;sr.h=9;dr.x=1;dr.y=-1;clip.x=1;clip.y=1;clip.w=w+2;clip.h=4;}
+ original_s=sr;original_d=dr;SDL_SetClipRect(d,&clip);memcpy(expected,db,dn);source_hash=hash_bytes(sb,sn);
+ mask=d->format->Rmask|d->format->Gmask|d->format->Bmask;
+ for(y=0;y<dh;y++)for(x=0;x<dw;x++){
+  int sx=x-original_d.x+original_s.x,sy=y-original_d.y+original_s.y;
+  if(x>=original_d.x&&x<original_d.x+original_s.w&&y>=original_d.y&&y<original_d.y+original_s.h&&sx>=0&&sx<w&&sy>=0&&sy<h&&x>=clip.x&&x<clip.x+clip.w&&y>=clip.y&&y<clip.y+clip.h){
+   Uint32 p=get32(s,sx,sy),out;Uint8 r,g,b;
+   if(key&&p==ckey)continue;SDL_GetRGB(p,s->format,&r,&g,&b);out=SDL_MapRGB(d->format,r,g,b);
+   /* Unused destination bits are unspecified. Only compare RGB there below. */
+   memcpy(expected+34+y*dpitch+x*4,&out,4);
+  }
+ }
+ if(SDL_BlitSurface(s,&sr,d,&dr)<0)ok=0;
+ for(y=0;y<dh;y++)for(x=0;x<dw;x++){
+  Uint32 wanted,actual=get32(d,x,y);int offset=34+y*dpitch+x*4;
+  memcpy(&wanted,expected+offset,4);if(((actual^wanted)&mask)!=0)ok=0;
+  /* Remove unspecified unused bits before byte-for-byte guard/padding check. */
+  actual=(actual&mask)|(wanted&~mask);memcpy(db+offset,&actual,4);
+ }
+ if(memcmp(db,expected,dn)||source_hash!=hash_bytes(sb,sn))ok=0;
+ if(!ok)printf("FAIL rectangle src=%d dst=%d width=%d clip=%d key=%d\n",sf,df,w,clipcase,key);
+ SDL_FreeSurface(s);SDL_FreeSurface(d);free(sb);free(db);free(expected);checks++;return ok;
+}
+static int alpha_copy(void){
+ Uint32 masks[]={0,0xff000000,0x0f000000};int a,b,x,ok=1;
+ for(a=0;a<3;a++)for(b=0;b<3;b++){
+  SDL_Surface*s=surface32(19,3,0,masks[a]),*d=surface32(19,3,0,masks[b]);if(!s||!d)return 0;
+  pattern(s);SDL_SetAlpha(s,0,255);
+  if(SDL_BlitSurface(s,0,d,0)<0)ok=0;
+  for(x=0;x<19;x++){
+   Uint32 p=get32(s,x,0),got=get32(d,x,0),want=p&0xffffff;
+   unsigned alpha=masks[a]?((p&masks[a])>>s->format->Ashift)<<s->format->Aloss:255;
+   if(masks[b])want|=(alpha>>d->format->Aloss)<<d->format->Ashift;
+   if(((got^want)&(0xffffff|masks[b]))!=0){printf("FAIL alpha copy srcMask=%08lx dstMask=%08lx pixel=%d got=%08lx want=%08lx\n",(ULONG)masks[a],(ULONG)masks[b],x,(ULONG)got,(ULONG)want);ok=0;break;}
+  }
+  SDL_FreeSurface(s);SDL_FreeSurface(d);checks++;
+ }
+ return ok;
+}
+static int alpha_blend(void){
+ int sf,df,alpha,x,ok=1;
+ for(sf=0;sf<4;sf++)for(df=0;df<4;df++)for(alpha=0;alpha<=255;alpha+=255){
+  SDL_Surface*s=surface32(17,2,sf,0),*d=surface32(17,2,df,0);if(!s||!d)return 0;
+  pattern(s);SDL_FillRect(d,0,SDL_MapRGB(d->format,20,40,60));SDL_SetAlpha(s,SDL_SRCALPHA,alpha);
+  if(SDL_BlitSurface(s,0,d,0)<0)ok=0;
+  for(x=0;x<17;x++){Uint8 r,g,b;Uint32 wanted;SDL_GetRGB(get32(s,x,0),s->format,&r,&g,&b);wanted=alpha?SDL_MapRGB(d->format,r,g,b):SDL_MapRGB(d->format,20,40,60);if((get32(d,x,0)^wanted)&(d->format->Rmask|d->format->Gmask|d->format->Bmask))ok=0;}
+  SDL_FreeSurface(s);SDL_FreeSurface(d);checks++;
+ }
+ if(!ok)puts("FAIL alpha blending endpoints");return ok;
+}
+static int overlapping_copy(void){
+ int dx,dy,x,y,ok=1;Uint32 before[19*11];
+ for(dx=-2;dx<=2;dx+=4)for(dy=-2;dy<=2;dy+=4){
+  SDL_Surface*s=surface32(19,11,0,0);SDL_Rect from={3,3,13,5},to={3+dx,3+dy,0,0};pattern(s);
+  for(y=0;y<11;y++)for(x=0;x<19;x++)before[y*19+x]=get32(s,x,y);
+  if(SDL_BlitSurface(s,&from,s,&to)<0)ok=0;
+  for(y=0;y<11;y++)for(x=0;x<19;x++){Uint32 expected=before[y*19+x];if(x>=3+dx&&x<16+dx&&y>=3+dy&&y<8+dy)expected=before[(y-dy)*19+x-dx];if(get32(s,x,y)!=expected)ok=0;}
+  SDL_FreeSurface(s);checks++;
+ }
+ if(!ok)puts("FAIL overlapping self-copy");return ok;
+}
+static int swap_tail(void){
+ Uint16 src[40],dst[40];unsigned n,i;for(i=0;i<40;i++)src[i]=0x1200+i*37;
+ for(n=0;n<=32;n++){for(i=0;i<40;i++)dst[i]=0xbeef;bcopy_swap2(dst+1,src+1,n*2);for(i=0;i<40;i++){Uint16 wanted=(i>=1&&i<n+1)?SDL_Swap16(src[i]):0xbeef;if(dst[i]!=wanted){puts("FAIL 16-bit swap/tail guard");return 0;}}checks++;}return 1;
+}
+static int correctness(void){
+ const int widths[]={1,2,3,7,16,17,31,65,641};int s,d,w,c,k;
+ for(s=0;s<4;s++)for(d=0;d<4;d++)for(w=0;w<9;w++)for(c=0;c<3;c++)for(k=0;k<2;k++)if(!rectangle_case(s,d,widths[w],c,k))return 0;
+ puts("PASS format matrix, clipping, empty rectangles, pitches, guards, colorkey");
+ if(!alpha_copy()||!alpha_blend()||!overlapping_copy()||!swap_tail())return 0;
+ printf("PASS %u regression cases\n",checks);return 1;
+}
+static int benchmark(FILE*out,const char*name,int sf,int df,int type){
+ SDL_Surface*s=surface32(640,480,sf,type==2?~(layouts[sf][0]|layouts[sf][1]|layouts[sf][2]):0);
+ SDL_Surface*d=type==4?SDL_CreateRGBSurface(0,640,480,16,0xf800,0x7e0,0x1f,0):surface32(640,480,df,0);
+ double start,elapsed;unsigned frames=0,digest;if(!s||!d)return 0;pattern(s);
+ SDL_SetAlpha(s,type==2?SDL_SRCALPHA:0,255);
+ if(type==1)SDL_SetColorKey(s,SDL_SRCCOLORKEY,get32(s,0,0));
+ if(type==3)SDL_SetAlpha(s,SDL_SRCALPHA,128);
+ SDL_FillRect(d,0,0);SDL_BlitSurface(s,0,d,0);start=now();
+ do {if(SDL_BlitSurface(s,0,d,0)<0)return 0;frames++;}while(now()-start<.4);
+ elapsed=now()-start;
+ /* Deterministic digest: one blit onto a reset destination, independent of speed. */
+ SDL_FillRect(d,0,0);SDL_BlitSurface(s,0,d,0);digest=hash_bytes(d->pixels,d->pitch*d->h);
+ fprintf(out,"%s,%u,%.9f,%.6f,%u\n",name,frames,elapsed,elapsed*1000/frames,digest);fflush(out);
+ printf("BENCH %s %.3f ms/blit\n",name,elapsed*1000/frames);
+ SDL_FreeSurface(s);SDL_FreeSurface(d);return 1;
+}
+int main(int argc,char**argv){
+ int benchOnly=argc>1&&!strcmp(argv[1],"--bench");const char*path=argc>2?argv[2]:"results.csv";FILE*out;int ok=1;
+ setvbuf(stdout,0,_IONBF,0);
+ if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER)<0){puts(SDL_GetError());return 20;}
+ if(!SDL_SetVideoMode(320,256,32,SDL_SWSURFACE)){puts(SDL_GetError());return 20;}
+ SDL_WM_SetCaption(benchOnly?"SDL12 baseline tests":"SDL12-RTG fork tests",0);
+ if(!benchOnly)ok=correctness();out=fopen(path,"w");if(!out)ok=0;
+ if(ok){fputs("test,iterations,seconds,ms_per_blit,checksum\n",out);
+  ok=benchmark(out,"XRGB-to-RGBX",0,1,0)&&benchmark(out,"RGBX-to-XRGB",1,0,0)&&benchmark(out,"XRGB-to-BGRX",0,3,0)&&benchmark(out,"RGBX-to-XBGR",1,2,0)&&benchmark(out,"XRGB-copy",0,0,0)&&benchmark(out,"32-to-565",0,0,4)&&benchmark(out,"colorkey-32",0,1,1)&&benchmark(out,"per-pixel-alpha",0,1,2)&&benchmark(out,"surface-alpha",0,1,3);
+ }
+ if(out)fclose(out);SDL_Quit();puts(ok?"PASS: SDL tests completed":"FAIL: SDL tests");return ok?0:20;
+}

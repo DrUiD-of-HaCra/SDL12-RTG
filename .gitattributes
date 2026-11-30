@@ -5,3 +5,8 @@
 Makefile* text eol=lf
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
+# Preserve original GL line endings without unrelated normalization.
+gl_dummy/dummy.c -text
+gl_dummy/makefile -text
+include/GL/glext.h -text
+include/GL/glx.h -text
