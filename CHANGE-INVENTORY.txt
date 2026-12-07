@@ -11,7 +11,7 @@ All changed classic SDL sources and their build/test scripts live here.
 audio/SDL_mixer_m68k.c and .h implement the mixer inside core libSDL.a.
 They were already committed in bb50f62. The separate SDL_mixer add-on was
 not the subject of those repairs. No other SDL add-on is claimed as patched.
-AmiBench, AmiRender and RTGDemo are applications outside this repository.
+DruidFire, AmiRender and RTGDemo are applications outside this repository.
 The alternate dev/sources/SDL-1.2-main OS4 tree is not the classic SDK build.
 
 Changed SDL implementation files (relative to upstream)
@@ -56,7 +56,7 @@ video/amigaos/SDL_cgxvideo.c [bb50f62]
   client mouse coordinates; include borders in fixed window size limits.
   Recreate windows when resize/frame flags change and replace old flags.
   Wait for asynchronous Intuition geometry changes before first drawing.
-  Verification: native window geometry/flag tests; external AmiBench checks
+  Verification: native window geometry/flag tests; external DruidFire checks
   compare actual RPort pixels across five window sizes and seven UI tabs.
 
 Build, tests and repository support (all other changed files)

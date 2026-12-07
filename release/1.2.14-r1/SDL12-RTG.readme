@@ -1,0 +1,22 @@
+Short:        Multimedia library and developer kit
+Uploader:     druid19@gmail.com
+Author:       SDL authors, Amiga port contributors and Daniel 'DrUiD' Betke
+Type:         dev/lib
+Version:      1.2.14-r1
+Architecture: m68k-amigaos
+Requires:     AmigaOS 3.x, 68020+ with FPU, CyberGraphX or Picasso96
+
+SDL12-RTG is the static SDL 1.2.14 library used by DruidFire 1.0.
+The archive includes libSDL.a for GCC (nix20), matching headers, the
+full source, build instructions and the LGPL license. Audio uses AHI.
+
+This revision speeds up 32-bit blits and fixes 16-bit pixel copies,
+audio mixing, window resizing, mouse coordinates and framebuffer
+allocation during video mode changes.
+
+The library builds on AmigaPorts/libSDL12 and uses the CyberGraphX
+driver by Gabriele Greco. The source tree also includes NovaCoder's
+AGA driver. The supplied binary uses the RTG driver.
+
+See SDL12-RTG/README.txt in the archive for build and link examples.
+Source: https://github.com/DrUiD-of-HaCra/SDL12-RTG/tree/1.2.14-r1

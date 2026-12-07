@@ -28,6 +28,6 @@ was checked to match libSDL.a. Host validation used tests/compare_results.py
 and compared its regenerated report with this preserved result.
 Future runs overwrite tests/results/; this directory is a historical record.
 The implementation and full test source are tracked in the source revision.
-External AmiBench/RTGDemo integration outcomes are described in
+External DruidFire/RTGDemo integration outcomes are described in
 ../../REVIEW-2026-11-30.txt and ../../MEASUREMENTS.txt; their sources and raw
 integration logs are not part of this native SDL validation snapshot.

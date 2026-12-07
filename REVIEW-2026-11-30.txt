@@ -1,4 +1,4 @@
-Review scope: classic 68k paths used by AmiBench and RTGDemo
+Review scope: classic 68k paths used by DruidFire and RTGDemo
 =========================================================
 Reviewed SDL software blit dispatch, color key and alpha, CGX window sizing,
 update/refresh and mouse event translation, 68k audio mixing and AHI setup.
@@ -25,13 +25,13 @@ Evidence
 816 mixer cases, queued native IDCMP motion/click/refresh/key events, and
 native window geometry/flag checks. All nine benchmark image hashes match
 the preserved baseline. tests/results/comparison.json records binary hashes.
-AmiBench separately reads pixels back from the actual Intuition RPort and
+DruidFire separately reads pixels back from the actual Intuition RPort and
 compares the complete client image at five sizes and all seven UI tabs.
 This caught the asynchronous-resize clipping problem that SDL-only buffer
 checks did not detect.
 The raw native SDL results and binary hashes are preserved in Git under
 validation/2026-11-30-bb50f62/. CHANGE-INVENTORY.txt maps all changed files
-to commits and verification. AmiBench/RTGDemo remain separate applications;
+to commits and verification. DruidFire/RTGDemo remain separate applications;
 their integration checks are described here, not included as SDL sources.
 
 Observed remaining boundaries
@@ -43,3 +43,15 @@ No new hardware blitter, 3D API or AMMX path is introduced. Direct framebuffer
 paths compiled only with Apollo flags were not activated or validated.
 Physical 68020/030/040/060 timing, GL, CD-ROM and joystick backends remain
 outside this run's verification. CPU-specific assembly needs hardware data.
+
+DruidFire INT/FPU integration follow-up
+-----------------------------------
+CGX software mode buffers now use paired Exec AllocVec/FreeVec instead of
+the general libnix heap. Repeated video changes interleaved with small
+history allocations could pin freed multi-megabyte heap blocks; the full
+DruidFire mode sweep then ran out of contiguous memory at 1920x1080, also
+with its FPU renderer. The CGX backend owns and releases these buffers.
+All 1910 SDL regression cases and nine baseline pixel checksums pass after
+the change. DruidFire passes all 42 modes up to 1920x1080 and its native
+window pixel/resize checks at five client sizes. Bitmap/hardware allocation
+paths are unchanged; this fix applies to the software framebuffer only.

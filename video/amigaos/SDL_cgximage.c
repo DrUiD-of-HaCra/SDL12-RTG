@@ -222,7 +222,12 @@ int CGX_SetupImage(_THIS, SDL_Surface *screen) {
 		return 0;
 	}
 
-	screen->pixels = malloc((screen->h) * screen->pitch); // alloc screenmem
+	/* Large mode buffers must return to Exec on a mode switch. Allocating
+	 * these in libnix's general heap lets small UI/history allocations pin
+	 * freed multi-megabyte blocks during repeated window/fullscreen changes.
+	 * CGX_DestroyImage owns this storage; generic SDL surface code never does.
+	 */
+	screen->pixels = AllocVec((screen->h) * screen->pitch, MEMF_PUBLIC);
 
 	if ( screen->pixels == NULL ) {
 		SDL_OutOfMemory();
@@ -245,7 +250,7 @@ void CGX_DestroyImage(_THIS, SDL_Surface *screen) {
 	if ( this->hidden->bmap )FreeBitMap(this->hidden->bmap);
 	this->hidden->bmap = 0;
 	if ( SDL_Ximage) {
-		free(SDL_Ximage);
+		FreeVec(SDL_Ximage);
 		SDL_Ximage = NULL;
 	}
 	if ( screen ) {

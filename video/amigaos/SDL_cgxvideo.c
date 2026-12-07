@@ -109,6 +109,14 @@ struct Window *SDL_AmigaWindowAddr(void) {
 	return (struct Window *)_sdl_windowaddr;
 }
 
+static struct IBox window_zoom_box;
+void SDL_AmigaSetWindowZoomBox(const struct IBox *box) {
+	if (box)
+		window_zoom_box = *box;
+	else
+		window_zoom_box.Width = 0;
+}
+
 int CGX_SetGamma(_THIS, float red, float green, float blue) {
 	SDL_SetError("Gamma correction not supported");
 	return -1;
@@ -932,6 +940,7 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
 										WA_IDCMP, IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_NEWSIZE | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
 										WA_PubScreen, (ULONG)SDL_Display,
 										WA_GimmeZeroZero, gzz,
+										((flags & SDL_RESIZABLE) && !(flags & SDL_NOFRAME) && window_zoom_box.Width > 0) ? WA_Zoom : TAG_IGNORE, (ULONG)&window_zoom_box,
 										TAG_DONE);
 
 			D(bug("Opening WB window of size: %ldx%ld!\n", w, h));

@@ -26,7 +26,7 @@ An earlier run measured XRGB -> RGBX at 83.879 -> 5.577 ms (15.04x).
 All nine deterministic image checksums match between baseline and fork.
 942 native correctness cases passed. Logs/CSV/hashes: tests/results/.
 
-AmiBench integration uses SDL_BlitSurface for all depths, removing the app's
+DruidFire integration uses SDL_BlitSurface for all depths, removing the app's
 custom 32-bit conversion loop. UI regression passed at 8/16/32 bpp, including
 scrollbars, result selection, event queue, CPU run/stop and cancellation.
 640x480x32 presentation profile: cached SDL setup 0.010 ms, conversion
@@ -40,9 +40,9 @@ the second patch set below accelerates those paths.
 Neither native RTG fill bandwidth nor hardware blitter speed is measured by
 this RAM conversion matrix. No claims yet for physical Amigas or AMMX.
 
-Full three-second AmiBench fill after integration: 158.110 fps at 640x480x32,
+Full three-second DruidFire fill after integration: 158.110 fps at 640x480x32,
 475 frames / 3.004 s; CPU raster 1.271 ms, SDL + upload 5.046 ms per frame.
-Recorded as a new SDL12-RTG entry in AmiBench/results.csv. RTGDemo also
+Recorded as a new SDL12-RTG entry in DruidFire/results.csv. RTGDemo also
 passed: 240 frames, AHI playback, native libraries, 16-bit swap and shutdown.
 
 Second patch set: color key, alpha and event/audio correctness

@@ -1,9 +1,11 @@
-SDL12-RTG: local classic Amiga 68k SDL 1.2 fork
+SDL12-RTG: classic Amiga 68k SDL 1.2 fork
 ===========================================
 Upstream: https://github.com/AmigaPorts/libSDL12
 Upstream revision: 324f6bc150eea7fbf25a0fb9a4d26f1ef6b9d984
-Branch: rtg-dev. No remote fork has been published.
-SDL version/API: 1.2.14, unchanged. Original LGPL terms: COPYING.
+Fork: https://github.com/DrUiD-of-HaCra/SDL12-RTG
+Branch: rtg-dev. Aminet release tag: 1.2.14-r1.
+SDL version: 1.2.14. Original LGPL terms: COPYING.
+Release r1 adds the Amiga-specific SDL_AmigaSetWindowZoomBox() extension.
 Original port and author credits remain in README and the source headers.
 
 Scope
