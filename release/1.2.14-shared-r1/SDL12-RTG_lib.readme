@@ -1,7 +1,7 @@
 Short:        SDL 1.2 shared library for RTG Amigas
 Uploader:     druid19@gmail.com
 Author:       SDL authors, Amiga port contributors and Daniel 'DrUiD' Betke
-Type:         dev/lib
+Type:         util/libs
 Version:      1.2.14-shared-r1
 Architecture: m68k-amigaos
 Requires:     AmigaOS 3.x, 68020+ with FPU, CyberGraphX or Picasso96

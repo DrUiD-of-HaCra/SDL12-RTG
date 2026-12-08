@@ -8,7 +8,9 @@ SDL audio uses AHI.
 
 Installation
 ------------
-Extract the archive, open AmigaShell in the SDL12RTG-shared drawer and run:
+The Aminet package for util/libs is SDL12-RTG_lib.lha. Its companion
+description is SDL12-RTG_lib.readme. Extract the LhA, open AmigaShell
+in the SDL12RTG-shared drawer and run:
 
   Copy Libs/SDL12RTG.library LIBS:
 

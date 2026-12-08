@@ -42,7 +42,9 @@ Shared library
 --------------
 Build.cmd -Shared builds SDL12RTG.library and the GCC import archive
 libSDL12RTG.a. Install the resident file in LIBS: and link clients with
--lSDL12RTG. See release/1.2.14-shared-r1/README.txt for ABI details,
+-lSDL12RTG. The shared Aminet package is SDL12-RTG_lib.lha (util/libs).
+Applications built for the historical SDL.library use a different ABI.
+See release/1.2.14-shared-r1/README.txt for ABI details,
 toolchain requirements and installation instructions.
 
 Validation / measurements
