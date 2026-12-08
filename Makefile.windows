@@ -9,3 +9,48 @@ SHELL := C:/Ami/dev/git/usr/bin/sh.exe
 CPU := 68020
 GCCFLAGS := -I./include -I./include/SDL -O2 -fomit-frame-pointer -mcpu=$(CPU) -mhard-float -mcrt=nix20 -std=gnu99 -fcommon -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -DNOIXEMUL -D_HAVE_STDINT_H -DNO_AMIGADEBUG
 GOBJS := $(filter-out %.ao,$(GOBJS))
+
+# Keep resident-code objects separate from the ordinary SDK archive.
+SHAREDDIR := build/shared-$(CPU)
+.DELETE_ON_ERROR:
+SHAREDOBJ := $(patsubst %.go,$(SHAREDDIR)/%.o,$(filter %.go,$(GOBJS)))
+$(SHAREDDIR)/%.o: %.c
+	mkdir -p "$(@D)"
+	$(CC) $(GCCFLAGS) $(GCCDEFINES) -resident -DSDL_RTG_SHARED -MMD -MP -c $< -o $@
+
+-include $(SHAREDOBJ:.o=.d)
+
+EXPORTOBJ := $(SHAREDDIR)/SDL12RTG-support/export-SDL12RTG.o
+$(SHAREDDIR)/SDL12RTG.a $(EXPORTOBJ) &: shared/SDL12RTG.def $(PREFX)/bin/mkstub
+	mkdir -p "$(SHAREDDIR)"
+	cd "$(SHAREDDIR)" && LIB_MODE="-mcrt=nix20 -mcpu=$(CPU) -mhard-float" $(SHELL) -e -o pipefail "$(PREFX)/bin/mkstub" SDL12RTG ../../shared/SDL12RTG.def
+	test -s "$(SHAREDDIR)/SDL12RTG.a" && test -s "$(EXPORTOBJ)"
+
+$(SHAREDDIR)/thread-entry.o: shared/thread-entry.s
+	mkdir -p "$(@D)"
+	$(AS) -m$(CPU) $< -o $@
+
+$(SHAREDDIR)/error-import.o: shared/error-import.c
+	mkdir -p "$(@D)"
+	$(CC) $(GCCFLAGS) -c $< -o $@
+
+$(SHAREDDIR)/rwops-import.o: file/SDL_rwops.c
+	mkdir -p "$(@D)"
+	$(CC) $(GCCFLAGS) -MMD -MP -c $< -o $@
+
+-include $(SHAREDDIR)/rwops-import.d
+
+# FILE handles, function pointers and the RWops allocator belong to the client.
+$(SHAREDDIR)/libSDL12RTG.a: $(SHAREDDIR)/SDL12RTG.a $(SHAREDDIR)/error-import.o $(SHAREDDIR)/rwops-import.o
+	cp "$<" "$@"
+	$(AR) rcs "$@" $(SHAREDDIR)/error-import.o $(SHAREDDIR)/rwops-import.o
+
+$(SHAREDDIR)/init_shared.o: shared/libnix/init_shared.c
+	mkdir -p "$(@D)"
+	$(CC) -resident -mcpu=$(CPU) -mhard-float -mcrt=nix20 -fno-builtin -fno-strict-aliasing -c $< -o $@
+
+$(SHAREDDIR)/SDL12RTG.library: Makefile.windows $(SHAREDOBJ) $(SHAREDDIR)/thread-entry.o $(EXPORTOBJ) $(SHAREDDIR)/init_shared.o
+	cd "$(SHAREDDIR)" && $(CC) -s -shared -nostartfiles -mcrt=nix20 -mcpu=$(CPU) -mhard-float init_shared.o $(SHAREDOBJ:$(SHAREDDIR)/%=%) thread-entry.o SDL12RTG-support/export-SDL12RTG.o -lm -o SDL12RTG.library
+
+.PHONY: shared
+shared: $(SHAREDDIR)/libSDL12RTG.a $(SHAREDDIR)/SDL12RTG.library

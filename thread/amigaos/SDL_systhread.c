@@ -65,6 +65,10 @@ typedef struct {
 __saveds __asm Uint32 RunThread(register __a0 char *args )
 #elif defined(__PPC__) || defined(AROS)
 Uint32 RunThread(char *)
+#elif defined(SDL_RTG_SHARED)
+
+// Enter the worker after the DOS trampoline restores this client's data base.
+Uint32 RunThread( char *p1 )
 #elif !defined(SHARED_LIB)
 Uint32 __saveds
 
@@ -166,7 +170,7 @@ void *RunThread=&RunThreadStruct;
 
 int SDL_SYS_CreateThread(SDL_Thread *thread, void *args) {
 	/* Create the thread and go! */
-	char buffer[20];
+	char buffer[32];
 
 #ifdef WARPOS
 	struct TagItem tags[6];
@@ -181,7 +185,16 @@ int SDL_SYS_CreateThread(SDL_Thread *thread, void *args) {
 
 	D(bug("Sending %lx to the new thread...\n", args));
 
+#ifdef SDL_RTG_SHARED
+    APTR dataBase;
+
+    // DOS starts the new process with its argument string in A0.
+    extern ULONG SDL_RTGThreadEntry( void );
+    __asm( "move.l a4,%0" : "=r"( dataBase ) );
+    sprintf( buffer, "%lu %lu", (ULONG)dataBase, (ULONG)args );
+#else
 	sprintf(buffer, "%ld", args);
+#endif
 
 
 #ifdef WARPOS
@@ -206,7 +219,11 @@ int SDL_SYS_CreateThread(SDL_Thread *thread, void *args) {
 				/*NP_CloseOutput, FALSE,
 				NP_CloseInput, FALSE,*/
 				NP_StackSize, 100000,
+#ifdef SDL_RTG_SHARED
+                NP_Entry, (ULONG)SDL_RTGThreadEntry,
+#else
 				NP_Entry, (ULONG)RunThread,
+#endif
 				NP_Cli, TRUE,
 				NP_Arguments, (ULONG)buffer,
 				TAG_DONE);

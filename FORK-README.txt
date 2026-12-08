@@ -38,6 +38,13 @@ The previous SDK library is retained as libSDL-before-rtg-fork.a.
 SDL is linked statically: rebuild each application to pick up the changes.
 The old dev/sources/libSDL12-master directory remains as a reference.
 
+Shared library
+--------------
+Build.cmd -Shared builds SDL12RTG.library and the GCC import archive
+libSDL12RTG.a. Install the resident file in LIBS: and link clients with
+-lSDL12RTG. See release/1.2.14-shared-r1/README.txt for ABI details,
+toolchain requirements and installation instructions.
+
 Validation / measurements
 -------------------------
 powershell -File tests/prepare-baseline.ps1

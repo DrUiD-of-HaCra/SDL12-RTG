@@ -50,9 +50,12 @@ static const char *SDL_LookupString(const char *key)
 
 /* Public functions */
 
-void SDL_SetError (const char *fmt, ...)
+// Consume the caller's argument list before returning across the shared ABI.
+#ifndef SDL_RTG_SHARED
+static
+#endif
+void SDL_RTGSetErrorV( const char *fmt, va_list ap )
 {
-	va_list ap;
 	SDL_error *error;
 
 	/* Copy in the key, mark error as valid */
@@ -60,7 +63,6 @@ void SDL_SetError (const char *fmt, ...)
 	error->error = 1;
 	SDL_strlcpy((char *)error->key, fmt, sizeof(error->key));
 
-	va_start(ap, fmt);
 	error->argc = 0;
 	while ( *fmt ) {
 		if ( *fmt++ == '%' ) {
@@ -107,12 +109,20 @@ void SDL_SetError (const char *fmt, ...)
 			}
 		}
 	}
-	va_end(ap);
 
 	/* If we are in debug mode, print out an error message */
 #ifdef DEBUG_ERROR
 	fprintf(stderr, "SDL_SetError: %s\n", SDL_GetError());
 #endif
+}
+
+// Record a formatted error for the current thread.
+void SDL_SetError( const char *fmt, ... )
+{
+    va_list ap;
+    va_start( ap, fmt );
+    SDL_RTGSetErrorV( fmt, ap );
+    va_end( ap );
 }
 
 /* This function has a bit more overhead than most error functions

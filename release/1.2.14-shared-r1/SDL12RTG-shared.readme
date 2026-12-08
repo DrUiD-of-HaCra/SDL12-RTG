@@ -1,0 +1,18 @@
+Short:        SDL 1.2 shared library for RTG Amigas
+Uploader:     druid19@gmail.com
+Author:       SDL authors, Amiga port contributors and Daniel 'DrUiD' Betke
+Type:         dev/lib
+Version:      1.2.14-shared-r1
+Architecture: m68k-amigaos
+Requires:     AmigaOS 3.x, 68020+ with FPU, CyberGraphX or Picasso96
+
+SDL12RTG.library is a shared build of SDL 1.2.14 for classic AmigaOS.
+Copy Libs/SDL12RTG.library to LIBS: to run applications linked for this
+ABI. The resident library version is 1.1. Audio uses AHI.
+
+Developers get the GCC nix20 import archive, matching headers, source and
+build instructions. Rebuild applications with -lSDL12RTG. Binaries built
+for the older SDL.library use a different ABI.
+
+Source and release:
+https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r1
