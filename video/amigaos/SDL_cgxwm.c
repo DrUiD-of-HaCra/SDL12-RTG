@@ -40,170 +40,213 @@ static char rcsid =
 #include "SDL_cgxmodes_c.h"
 #include "SDL_cgxwm_c.h"
 
-/* This is necessary for working properly with Enlightenment, etc. */
-#define USE_ICON_WINDOW
+#include <proto/icon.h>
+#include <proto/wb.h>
+#include <workbench/workbench.h>
+#include "../../events/SDL_events_c.h"
 
-void CGX_SetIcon(_THIS, SDL_Surface *icon, Uint8 *mask) {
-#if 0
-	SDL_Surface *sicon;
-	XWMHints *wmhints;
-	XImage *icon_image;
-	Pixmap icon_pixmap;
-	Pixmap mask_pixmap;
-#ifdef USE_ICON_WINDOW
-	Window icon_window;
-#endif
-	GC GC;
-	XGCValues GCvalues;
-	int i, b, dbpp;
-	SDL_Rect bounds;
-	Uint8 *LSBmask, *color_tried;
-	Visual *dvis;
+static struct Library *wb_library;
+static struct Library *icon_library;
+static struct AppIcon *app_icon;
+static struct MsgPort icon_port;
+static struct DiskObject *default_icon;
+static struct DiskObject registered_icon;
+static struct Image *selected_image;
+static struct Image *displayed_image;
+static char *icon_label;
 
-	/* Lock the event thread, in multi-threading environments */
-	SDL_Lock_EventThread();
+// Copy the client's pixels and mask into a two-plane Workbench image.
+void CGX_SetIcon( _THIS, SDL_Surface *icon, Uint8 *mask )
+{
+    if ( icon->w <= 0 || icon->h <= 0 || icon->w > 32767 || icon->h > 32767 )
+    {
+        SDL_SetError( "Invalid Workbench icon dimensions" );
+        return;
+    }
+    int words = (icon->w+15) / 16;
+    int plane = words * icon->h;
+    struct Image *img = AllocVec( sizeof( *img ) + plane * 4, MEMF_CHIP | MEMF_CLEAR );
+    if ( !img )
+    {
+        SDL_OutOfMemory( );
+        return;
+    }
+    if ( SDL_LockSurface( icon ) < 0 )
+    {
+        FreeVec( img );
+        return;
+    }
+    img->Width = icon->w;
+    img->Height = icon->h;
+    img->Depth = 2;
+    img->PlanePick = 3;
+    img->ImageData = (UWORD *)(img+1);
+    int bytes = icon->format->BytesPerPixel;
+    for ( int y = 0; y < icon->h; ++y )
+    {
+        Uint8 *src = (Uint8 *)icon->pixels + y * icon->pitch;
+        for ( int x = 0; x < icon->w; ++x, src += bytes )
+        {
+            if ( !(mask[y*((icon->w+7)/8)+x/8] & (0x80 >> (x%8))) )
+            {
+                continue;
+            }
+            Uint32 pixel = 0;
+            Uint8 r, g, b;
+            memcpy( (Uint8 *)&pixel + sizeof( pixel ) - bytes, src, bytes );
+            SDL_GetRGB( pixel, icon->format, &r, &g, &b );
+            int pen = b > r + 32 && b > g + 32 ? 3 : (r+g+b >= 384 ? 2 : 1);
+            int i = y * words + x / 16;
+            UWORD bit = 0x8000 >> (x%16);
+            if ( pen & 1 )
+            {
+                img->ImageData[i] |= bit;
+            }
+            if ( pen & 2 )
+            {
+                img->ImageData[plane+i] |= bit;
+            }
+        }
+    }
+    SDL_UnlockSurface( icon );
+    SDL_Lock_EventThread( );
+    if ( selected_image && selected_image != displayed_image )
+    {
+        FreeVec( selected_image );
+    }
+    selected_image = img;
+    SDL_Unlock_EventThread( );
+}
 
-	/* The icon must use the default visual, depth and colormap of the
-	   screen, so it might need a conversion */
-	dbpp = DefaultDepth(SDL_Display, SDL_Screen);
-	switch(dbpp) {
-	case 15:
-		dbpp = 16; break;
-	case 24:
-		dbpp = 32; break;
-	}
-	dvis = DefaultVisual(SDL_Display, SDL_Screen);
+// Unregister the icon before releasing anything reachable by Workbench.
+static void remove_icon( void )
+{
+    struct Library *WorkbenchBase = wb_library;
+    struct Library *IconBase = icon_library;
+    if ( app_icon )
+    {
+        RemoveAppIcon( app_icon );
+        app_icon = NULL;
+        struct Message *msg;
+        while ( (msg = GetMsg( &icon_port )) != NULL )
+        {
+            ReplyMsg( msg );
+        }
 
-	/* The Visual struct is supposed to be opaque but we cheat a little */
-	sicon = SDL_CreateRGBSurface(SDL_SWSURFACE, icon->w, icon->h,
-					 dbpp,
-					 dvis->red_mask, dvis->green_mask,
-					 dvis->blue_mask, 0);
+    }
+    if ( default_icon )
+    {
+        FreeDiskObject( default_icon );
+        default_icon = NULL;
+    }
+    if ( displayed_image && displayed_image != selected_image )
+    {
+        FreeVec( displayed_image );
+    }
+    displayed_image = NULL;
+    SDL_free( icon_label );
+    icon_label = NULL;
+    if ( IconBase )
+    {
+        CloseLibrary( IconBase );
+        icon_library = NULL;
+    }
+    if ( WorkbenchBase )
+    {
+        CloseLibrary( WorkbenchBase );
+        wb_library = NULL;
+    }
+}
 
-	if ( sicon == NULL ) {
-		goto done;
-	}
-	/* If we already have allocated colours from the default colormap,
-	   copy them */
-	if(SDL_Visual == dvis && SDL_XColorMap == SDL_DisplayColormap
-	   && this->screen->format->palette && sicon->format->palette) {
-		memcpy(sicon->format->palette->colors,
-		   this->screen->format->palette->colors,
-		   this->screen->format->palette->ncolors * sizeof(SDL_Color));
-	}
+// Create the AppIcon and retain its image, label and message port until removal.
+static int register_icon( _THIS )
+{
+    struct Library *WorkbenchBase = wb_library = OpenLibrary( "workbench.library", 37 );
+    memset( &icon_port, 0, sizeof( icon_port ) );
+    icon_port.mp_Node.ln_Type = NT_MSGPORT;
+    icon_port.mp_Flags = PA_IGNORE;
+    icon_port.mp_MsgList.lh_Head = (struct Node *)&icon_port.mp_MsgList.lh_Tail;
+    icon_port.mp_MsgList.lh_TailPred = (struct Node *)&icon_port.mp_MsgList.lh_Head;
+    if ( !selected_image )
+    {
+        struct Library *IconBase = icon_library = OpenLibrary( "icon.library", 37 );
+        default_icon = IconBase ? GetDefDiskObject( WBTOOL ) : NULL;
+    }
+    const char *label = this->wm_icon ? this->wm_icon : this->wm_title;
+    icon_label = SDL_strdup( label ? label : "SDL" );
+    if ( WorkbenchBase && (selected_image || default_icon) && icon_label )
+    {
+        displayed_image = selected_image;
+        if ( displayed_image )
+        {
+            memset( &registered_icon, 0, sizeof( registered_icon ) );
+            registered_icon.do_Magic = WB_DISKMAGIC;
+            registered_icon.do_Version = WB_DISKVERSION;
+            registered_icon.do_CurrentX = NO_ICON_POSITION;
+            registered_icon.do_CurrentY = NO_ICON_POSITION;
+            registered_icon.do_Gadget.GadgetRender = displayed_image;
+            registered_icon.do_Gadget.Width = displayed_image->Width;
+            registered_icon.do_Gadget.Height = displayed_image->Height;
+            registered_icon.do_Gadget.Flags = GFLG_GADGIMAGE | GFLG_GADGHCOMP;
+        }
+        else
+        {
+            registered_icon = *default_icon;
+            registered_icon.do_Type = 0;
+        }
+        app_icon = AddAppIconA( 0, 0, icon_label, &icon_port, 0, &registered_icon, NULL );
+    }
+    if ( !app_icon )
+    {
+        remove_icon( );
+        SDL_SetError( "Could not register the Workbench AppIcon" );
+        return 0;
+    }
+    return 1;
+}
 
-	bounds.x = 0;
-	bounds.y = 0;
-	bounds.w = icon->w;
-	bounds.h = icon->h;
-	if ( SDL_LowerBlit(icon, &bounds, sicon, &bounds) < 0 )
-		goto done;
+// Restore the SDL surface's window, leaving the icon available if reopening fails.
+int CGX_RestoreIcon( _THIS )
+{
+    if ( app_icon )
+    {
+        if ( !CGX_ResumeWindow( this ) )
+        {
+            return 0;
+        }
+        remove_icon( );
+    }
+    return 1;
+}
 
-	/* Lock down the colors used in the colormap */
-	color_tried = NULL;
-	if ( sicon->format->BitsPerPixel == 8 ) {
-		SDL_Palette *palette;
-		Uint8 *p;
-		XColor wanted;
+// Restore on a double click; always reply to Workbench messages.
+void CGX_PumpIcon( _THIS )
+{
+    if ( app_icon )
+    {
+        struct AppMessage *msg;
+        int restore = 0;
+        while ( (msg = (struct AppMessage *)GetMsg( &icon_port )) != NULL )
+        {
+            restore |= msg->am_Type == AMTYPE_APPICON && msg->am_NumArgs == 0;
+            ReplyMsg( (struct Message *)msg );
+        }
+        if ( restore )
+        {
+            CGX_RestoreIcon( this );
+        }
+    }
+}
 
-		palette = sicon->format->palette;
-		color_tried = malloc(palette->ncolors);
-		if ( color_tried == NULL ) {
-			goto done;
-		}
-		if ( SDL_iconcolors != NULL ) {
-			free(SDL_iconcolors);
-		}
-		SDL_iconcolors = malloc(palette->ncolors
-					* sizeof(*SDL_iconcolors));
-		if ( SDL_iconcolors == NULL ) {
-			free(color_tried);
-			goto done;
-		}
-		memset(color_tried, 0, palette->ncolors);
-		memset(SDL_iconcolors, 0,
-			   palette->ncolors * sizeof(*SDL_iconcolors));
-
-		p = (Uint8 *)sicon->pixels;
-		for ( i = sicon->w*sicon->h; i > 0; --i, ++p ) {
-			if ( ! color_tried[*p] ) {
-				wanted.pixel = *p;
-				wanted.red   = (palette->colors[*p].r<<8);
-				wanted.green = (palette->colors[*p].g<<8);
-				wanted.blue  = (palette->colors[*p].b<<8);
-				wanted.flags = (DoRed|DoGreen|DoBlue);
-				if (XAllocColor(SDL_Display,
-						SDL_DisplayColormap, &wanted)) {
-					++SDL_iconcolors[wanted.pixel];
-				}
-				color_tried[*p] = 1;
-			}
-		}
-	}
-	if ( color_tried != NULL ) {
-		free(color_tried);
-	}
-
-	/* Translate mask data to LSB order and set the icon mask */
-	i = (sicon->w/8)*sicon->h;
-	LSBmask = (Uint8 *)malloc(i);
-	if ( LSBmask == NULL ) {
-		goto done;
-	}
-	memset(LSBmask, 0, i);
-	while ( --i >= 0 ) {
-		for ( b=0; b<8; ++b )
-			LSBmask[i] |= (((mask[i]>>b)&0x01)<<(7-b));
-	}
-	mask_pixmap = XCreatePixmapFromBitmapData(SDL_Display, WMwindow,
-					LSBmask, sicon->w, sicon->h, 1L, 0L, 1);
-
-	/* Transfer the image to an X11 pixmap */
-	icon_image = XCreateImage(SDL_Display,
-			DefaultVisual(SDL_Display, SDL_Screen),
-			DefaultDepth(SDL_Display, SDL_Screen),
-			ZPixmap, 0, (char *)sicon->pixels, sicon->w, sicon->h,
-			((sicon->format)->BytesPerPixel == 3) ? 32 :
-				(sicon->format)->BytesPerPixel*8, 0);
-	icon_pixmap = XCreatePixmap(SDL_Display, SDL_Root, sicon->w, sicon->h,
-			DefaultDepth(SDL_Display, SDL_Screen));
-	GC = XCreateGC(SDL_Display, icon_pixmap, 0, &GCvalues);
-	XPutImage(SDL_Display, icon_pixmap, GC, icon_image,
-					0, 0, 0, 0, sicon->w, sicon->h);
-	XFreeGC(SDL_Display, GC);
-	XDestroyImage(icon_image);
-	free(LSBmask);
-	sicon->pixels = NULL;
-
-#ifdef USE_ICON_WINDOW
-	/* Create an icon window and set the pixmap as its background */
-	icon_window = XCreateSimpleWindow(SDL_Display, SDL_Root,
-					0, 0, sicon->w, sicon->h, 0,
-					CopyFromParent, CopyFromParent);
-	XSetWindowBackgroundPixmap(SDL_Display, icon_window, icon_pixmap);
-	XClearWindow(SDL_Display, icon_window);
-#endif
-
-	/* Set the window icon to the icon pixmap (and icon window) */
-	wmhints = XAllocWMHints();
-	wmhints->flags = (IconPixmapHint | IconMaskHint);
-	wmhints->icon_pixmap = icon_pixmap;
-	wmhints->icon_mask = mask_pixmap;
-#ifdef USE_ICON_WINDOW
-	wmhints->flags |= IconWindowHint;
-	wmhints->icon_window = icon_window;
-#endif
-	XSetWMHints(SDL_Display, WMwindow, wmhints);
-	XFree(wmhints);
-	XSync(SDL_Display, False);
-
-  done:
-	SDL_Unlock_EventThread();
-	if ( sicon != NULL ) {
-		SDL_FreeSurface(sicon);
-	}
-#endif
-	return;
+// Release both active and pending images when the video device closes.
+void CGX_QuitIcon( _THIS )
+{
+    remove_icon( );
+    if ( selected_image )
+    {
+        FreeVec( selected_image );
+        selected_image = NULL;
+    }
 }
 
 void CGX_SetCaption(_THIS, const char *title, const char *icon) {
@@ -211,19 +254,18 @@ void CGX_SetCaption(_THIS, const char *title, const char *icon) {
 		SetWindowTitles(SDL_Window, (char *)title, (char *)icon);
 }
 
-/* Iconify the window */
-int CGX_IconifyWindow(_THIS) {
-#if 0
-	int result;
-
-	SDL_Lock_EventThread();
-	result = XIconifyWindow(SDL_Display, WMwindow, SDL_Screen);
-	XSync(SDL_Display, False);
-	SDL_Unlock_EventThread();
-	return(result);
-#else
-	return 0;
-#endif
+// Iconify an owned Workbench window while preserving its drawing surface.
+int CGX_IconifyWindow( _THIS )
+{
+    SDL_Lock_EventThread( );
+    if ( !app_icon && SDL_Window && !SDL_windowid && !currently_fullscreen && this->screen &&
+         !(this->screen->flags & (SDL_OPENGL | SDL_DOUBLEBUF)) && register_icon( this ) )
+    {
+        CGX_SuspendWindow( this );
+    }
+    int iconified = app_icon != NULL;
+    SDL_Unlock_EventThread( );
+    return iconified;
 }
 
 #if 0
@@ -308,25 +350,13 @@ static void unlock_display(void)
 
 #endif
 
-int CGX_GetWMInfo(_THIS, SDL_SysWMinfo *info) {
-	if ( info->version.major <= SDL_MAJOR_VERSION ) {
-#if 0
-		info->subsystem = SDL_SYSWM_X11;
-		info->info.x11.display = SDL_Display;
-		info->info.x11.window = SDL_Window;
-		if ( SDL_VERSIONNUM(info->version.major,
-							info->version.minor,
-							info->version.patch) >= 1002 ) {
-			info->info.x11.fswindow = FSwindow;
-			info->info.x11.wmwindow = WMwindow;
-		}
-		info->info.x11.lock_func = lock_display;
-		info->info.x11.unlock_func = unlock_display;
-#endif
-		return (1);
-	} else {
-		SDL_SetError("Application not compiled with SDL %d.%d\n",
-					 SDL_MAJOR_VERSION, SDL_MINOR_VERSION);
-		return (-1);
-	}
+// Expose the borrowed Intuition window through the existing 32-bit ABI slot.
+int CGX_GetWMInfo( _THIS, SDL_SysWMinfo *info )
+{
+    if ( !info || info->version.major != SDL_MAJOR_VERSION || !SDL_Window )
+    {
+        return 0;
+    }
+    info->data = (int)SDL_Window;
+    return 1;
 }

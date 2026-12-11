@@ -101,6 +101,8 @@ struct _SDL_iconv_t
 {
 	int src_fmt;
 	int dst_fmt;
+	int initial_src_fmt;
+	int initial_dst_fmt;
 };
 
 static struct {
@@ -165,7 +167,8 @@ static const char *getlocale(char *buffer, size_t bufsize)
 	return buffer;
 }
 
-SDL_iconv_t SDL_iconv_open(const char *tocode, const char *fromcode)
+// Open a converter and remember the initial byte order for stream resets.
+SDL_iconv_t SDL_iconv_open( const char *tocode, const char *fromcode )
 {
 	int src_fmt = ENCODING_UNKNOWN;
 	int dst_fmt = ENCODING_UNKNOWN;
@@ -198,83 +201,78 @@ SDL_iconv_t SDL_iconv_open(const char *tocode, const char *fromcode)
 		if ( cd ) {
 			cd->src_fmt = src_fmt;
 			cd->dst_fmt = dst_fmt;
+			cd->initial_src_fmt = src_fmt;
+			cd->initial_dst_fmt = dst_fmt;
 			return cd;
 		}
 	}
 	return (SDL_iconv_t)-1;
 }
 
-size_t SDL_iconv(SDL_iconv_t cd,
-                 const char **inbuf, size_t *inbytesleft,
-                 char **outbuf, size_t *outbytesleft)
+// Convert complete characters and leave both cursors at the next unconverted byte.
+size_t SDL_iconv( SDL_iconv_t cd, const char **inbuf, size_t *inbytesleft,
+                  char **outbuf, size_t *outbytesleft )
 {
-	/* For simplicity, we'll convert everything to and from UCS-4 */
 	const char *src;
 	char *dst;
 	size_t srclen, dstlen;
 	Uint32 ch = 0;
 	size_t total;
 
-	if ( !inbuf || !*inbuf ) {
-		/* Reset the context */
-		return 0;
-	}
+    if ( !cd || cd == (SDL_iconv_t)-1 )
+    {
+        return SDL_ICONV_ERROR;
+    }
+    if ( !inbuf || !*inbuf )
+    {
+        cd->src_fmt = cd->initial_src_fmt;
+        cd->dst_fmt = cd->initial_dst_fmt;
+        return 0;
+    }
+    if ( !inbytesleft )
+    {
+        return SDL_ICONV_ERROR;
+    }
+    if ( !*inbytesleft )
+    {
+        return 0;
+    }
 	if ( !outbuf || !*outbuf || !outbytesleft || !*outbytesleft ) {
 		return SDL_ICONV_E2BIG;
 	}
 	src = *inbuf;
-	srclen = (inbytesleft ? *inbytesleft : 0);
+	srclen = *inbytesleft;
 	dst = *outbuf;
 	dstlen = *outbytesleft;
 
-	switch ( cd->src_fmt ) {
-	    case ENCODING_UTF16:
-		/* Scan for a byte order marker */
-		{
-			Uint8 *p = (Uint8 *)src;
-			size_t n = srclen / 2;
-			while ( n ) {
-				if ( p[0] == 0xFF && p[1] == 0xFE ) {
-					cd->src_fmt = ENCODING_UTF16BE;
-					break;
-				} else if ( p[0] == 0xFE && p[1] == 0xFF ) {
-					cd->src_fmt = ENCODING_UTF16LE;
-					break;
-				}
-				p += 2;
-				--n;
-			}
-			if ( n == 0 ) {
-				/* We can't tell, default to host order */
-				cd->src_fmt = ENCODING_UTF16NATIVE;
-			}
-		}
-		break;
-	    case ENCODING_UTF32:
-		/* Scan for a byte order marker */
-		{
-			Uint8 *p = (Uint8 *)src;
-			size_t n = srclen / 4;
-			while ( n ) {
-				if ( p[0] == 0xFF && p[1] == 0xFE &&
-				     p[2] == 0x00 && p[3] == 0x00 ) {
-					cd->src_fmt = ENCODING_UTF32BE;
-					break;
-				} else if ( p[0] == 0x00 && p[1] == 0x00 &&
-				            p[2] == 0xFE && p[3] == 0xFF ) {
-					cd->src_fmt = ENCODING_UTF32LE;
-					break;
-				}
-				p += 4;
-				--n;
-			}
-			if ( n == 0 ) {
-				/* We can't tell, default to host order */
-				cd->src_fmt = ENCODING_UTF32NATIVE;
-			}
-		}
-		break;
-	}
+    if ( cd->src_fmt == ENCODING_UTF16 || cd->src_fmt == ENCODING_UTF32 )
+    {
+        const Uint8 *p = (const Uint8 *)src;
+        size_t width = cd->src_fmt == ENCODING_UTF16 ? 2 : 4;
+        if ( srclen < width )
+        {
+            return SDL_ICONV_EINVAL;
+        }
+        int little = p[0] == 0xFF && p[1] == 0xFE &&
+                     (width == 2 || (p[2] == 0 && p[3] == 0));
+        int big = width == 2 ? p[0] == 0xFE && p[1] == 0xFF :
+                  p[0] == 0 && p[1] == 0 && p[2] == 0xFE && p[3] == 0xFF;
+        if ( width == 2 )
+        {
+            cd->src_fmt = little ? ENCODING_UTF16LE : (big ? ENCODING_UTF16BE : ENCODING_UTF16NATIVE);
+        }
+        else
+        {
+            cd->src_fmt = little ? ENCODING_UTF32LE : (big ? ENCODING_UTF32BE : ENCODING_UTF32NATIVE);
+        }
+        if ( little || big )
+        {
+            src += width;
+            srclen -= width;
+            *inbuf = src;
+            *inbytesleft = srclen;
+        }
+    }
 
 	switch ( cd->dst_fmt ) {
 	    case ENCODING_UTF16:
@@ -282,7 +280,8 @@ size_t SDL_iconv(SDL_iconv_t cd,
 		if ( dstlen < 2 ) {
 			return SDL_ICONV_E2BIG;
 		}
-		*(Uint16 *)dst = UNICODE_BOM;
+		const Uint16 bom16 = UNICODE_BOM;
+		SDL_memcpy( dst, &bom16, sizeof( bom16 ) );
 		dst += 2;
 		dstlen -= 2;
 		cd->dst_fmt = ENCODING_UTF16NATIVE;
@@ -292,13 +291,16 @@ size_t SDL_iconv(SDL_iconv_t cd,
 		if ( dstlen < 4 ) {
 			return SDL_ICONV_E2BIG;
 		}
-		*(Uint32 *)dst = UNICODE_BOM;
+		const Uint32 bom32 = UNICODE_BOM;
+		SDL_memcpy( dst, &bom32, sizeof( bom32 ) );
 		dst += 4;
 		dstlen -= 4;
 		cd->dst_fmt = ENCODING_UTF32NATIVE;
 		break;
 	}
 
+	*outbuf = dst;
+	*outbytesleft = dstlen;
 	total = 0;
 	while ( srclen > 0 ) {
 		/* Decode a character */
@@ -319,121 +321,43 @@ size_t SDL_iconv(SDL_iconv_t cd,
 				--srclen;
 			}
 			break;
-		    case ENCODING_UTF8: /* RFC 3629 */
-			{
-				Uint8 *p = (Uint8 *)src;
-				size_t left = 0;
-				SDL_bool overlong = SDL_FALSE;
-				if ( p[0] >= 0xFC ) {
-					if ( (p[0] & 0xFE) != 0xFC ) {
-						/* Skip illegal sequences
-						return SDL_ICONV_EILSEQ;
-						*/
-						ch = UNKNOWN_UNICODE;
-					} else {
-						if ( p[0] == 0xFC ) {
-							overlong = SDL_TRUE;
-						}
-						ch = (Uint32)(p[0] & 0x01);
-						left = 5;
-					}
-				} else if ( p[0] >= 0xF8 ) {
-					if ( (p[0] & 0xFC) != 0xF8 ) {
-						/* Skip illegal sequences
-						return SDL_ICONV_EILSEQ;
-						*/
-						ch = UNKNOWN_UNICODE;
-					} else {
-						if ( p[0] == 0xF8 ) {
-							overlong = SDL_TRUE;
-						}
-						ch = (Uint32)(p[0] & 0x03);
-						left = 4;
-					}
-				} else if ( p[0] >= 0xF0 ) {
-					if ( (p[0] & 0xF8) != 0xF0 ) {
-						/* Skip illegal sequences
-						return SDL_ICONV_EILSEQ;
-						*/
-						ch = UNKNOWN_UNICODE;
-					} else {
-						if ( p[0] == 0xF0 ) {
-							overlong = SDL_TRUE;
-						}
-						ch = (Uint32)(p[0] & 0x07);
-						left = 3;
-					}
-				} else if ( p[0] >= 0xE0 ) {
-					if ( (p[0] & 0xF0) != 0xE0 ) {
-						/* Skip illegal sequences
-						return SDL_ICONV_EILSEQ;
-						*/
-						ch = UNKNOWN_UNICODE;
-					} else {
-						if ( p[0] == 0xE0 ) {
-							overlong = SDL_TRUE;
-						}
-						ch = (Uint32)(p[0] & 0x0F);
-						left = 2;
-					}
-				} else if ( p[0] >= 0xC0 ) {
-					if ( (p[0] & 0xE0) != 0xC0 ) {
-						/* Skip illegal sequences
-						return SDL_ICONV_EILSEQ;
-						*/
-						ch = UNKNOWN_UNICODE;
-					} else {
-						if ( (p[0] & 0xCE) == 0xC0 ) {
-							overlong = SDL_TRUE;
-						}
-						ch = (Uint32)(p[0] & 0x1F);
-						left = 1;
-					}
-				} else {
-					if ( (p[0] & 0x80) != 0x00 ) {
-						/* Skip illegal sequences
-						return SDL_ICONV_EILSEQ;
-						*/
-						ch = UNKNOWN_UNICODE;
-					} else {
-						ch = (Uint32)p[0];
-					}
-				}
-				++src;
-				--srclen;
-				if ( srclen < left ) {
-					return SDL_ICONV_EINVAL;
-				}
-				while ( left-- ) {
-					++p;
-					if ( (p[0] & 0xC0) != 0x80 ) {
-						/* Skip illegal sequences
-						return SDL_ICONV_EILSEQ;
-						*/
-						ch = UNKNOWN_UNICODE;
-						break;
-					}
-					ch <<= 6;
-					ch |= (p[0] & 0x3F);
-					++src;
-					--srclen;
-				}
-				if ( overlong ) {
-					/* Potential security risk
-					return SDL_ICONV_EILSEQ;
-					*/
-					ch = UNKNOWN_UNICODE;
-				}
-				if ( (ch >= 0xD800 && ch <= 0xDFFF) ||
-				     (ch == 0xFFFE || ch == 0xFFFF) ||
-				     ch > 0x10FFFF ) {
-					/* Skip illegal sequences
-					return SDL_ICONV_EILSEQ;
-					*/
-					ch = UNKNOWN_UNICODE;
-				}
-			}
-			break;
+            case ENCODING_UTF8:
+            {
+                const Uint8 *p = (const Uint8 *)src;
+                size_t length = 1;
+                if ( p[0] < 0x80 )
+                {
+                    ch = p[0];
+                }
+                else
+                {
+                    if ( p[0] < 0xC2 || p[0] > 0xF4 )
+                    {
+                        return SDL_ICONV_EILSEQ;
+                    }
+                    length = p[0] < 0xE0 ? 2 : (p[0] < 0xF0 ? 3 : 4);
+                    ch = p[0] & (0x7F >> length);
+                    for ( size_t i = 1; i < length; ++i )
+                    {
+                        if ( i >= srclen )
+                        {
+                            return SDL_ICONV_EINVAL;
+                        }
+                        if ( (p[i] & 0xC0) != 0x80 ||
+                             (i == 1 && ((p[0] == 0xE0 && p[i] < 0xA0) ||
+                                         (p[0] == 0xED && p[i] >= 0xA0) ||
+                                         (p[0] == 0xF0 && p[i] < 0x90) ||
+                                         (p[0] == 0xF4 && p[i] >= 0x90))) )
+                        {
+                            return SDL_ICONV_EILSEQ;
+                        }
+                        ch = (ch << 6) | (p[i] & 0x3F);
+                    }
+                }
+                src += length;
+                srclen -= length;
+                break;
+            }
 		    case ENCODING_UTF16BE: /* RFC 2781 */
 			{
 				Uint8 *p = (Uint8 *)src;
@@ -546,22 +470,22 @@ size_t SDL_iconv(SDL_iconv_t cd,
 			break;
 		    case ENCODING_UCS2:
 			{
-				Uint16 *p = (Uint16 *)src;
+				Uint16 value;
 				if ( srclen < 2 ) {
 					return SDL_ICONV_EINVAL;
 				}
-				ch = *p;
+				SDL_memcpy( &value, src, sizeof( value ) );
+				ch = value;
 				src += 2;
 				srclen -= 2;
 			}
 			break;
 		    case ENCODING_UCS4:
 			{
-				Uint32 *p = (Uint32 *)src;
 				if ( srclen < 4 ) {
 					return SDL_ICONV_EINVAL;
 				}
-				ch = *p;
+				SDL_memcpy( &ch, src, sizeof( ch ) );
 				src += 4;
 				srclen -= 4;
 			}
@@ -764,28 +688,28 @@ size_t SDL_iconv(SDL_iconv_t cd,
 			break;
 		    case ENCODING_UCS2:
 			{
-				Uint16 *p = (Uint16 *)dst;
+				Uint16 value;
 				if ( ch > 0xFFFF ) {
 					ch = UNKNOWN_UNICODE;
 				}
 				if ( dstlen < 2 ) {
 					return SDL_ICONV_E2BIG;
 				}
-				*p = (Uint16)ch;
+				value = (Uint16)ch;
+				SDL_memcpy( dst, &value, sizeof( value ) );
 				dst += 2;
 				dstlen -= 2;
 			}
 			break;
 		    case ENCODING_UCS4:
 			{
-				Uint32 *p = (Uint32 *)dst;
 				if ( ch > 0x7FFFFFFF ) {
 					ch = UNKNOWN_UNICODE;
 				}
 				if ( dstlen < 4 ) {
 					return SDL_ICONV_E2BIG;
 				}
-				*p = ch;
+				SDL_memcpy( dst, &ch, sizeof( ch ) );
 				dst += 4;
 				dstlen -= 4;
 			}
@@ -811,71 +735,3 @@ int SDL_iconv_close(SDL_iconv_t cd)
 }
 
 #endif /* !HAVE_ICONV */
-
-char *SDL_iconv_string(const char *tocode, const char *fromcode, const char *inbuf, size_t inbytesleft)
-{
-	SDL_iconv_t cd;
-	char *string;
-	size_t stringsize;
-	char *outbuf;
-	size_t outbytesleft;
-	size_t retCode = 0;
-
-	cd = SDL_iconv_open(tocode, fromcode);
-	if ( cd == (SDL_iconv_t)-1 ) {
-		/* See if we can recover here (fixes iconv on Solaris 11) */
-		if ( !tocode || !*tocode ) {
-			tocode = "UTF-8";
-		}
-		if ( !fromcode || !*fromcode ) {
-			tocode = "UTF-8";
-		}
-		cd = SDL_iconv_open(tocode, fromcode);
-	}
-	if ( cd == (SDL_iconv_t)-1 ) {
-		return NULL;
-	}
-
-	stringsize = inbytesleft > 4 ? inbytesleft : 4;
-	string = SDL_malloc(stringsize);
-	if ( !string ) {
-		SDL_iconv_close(cd);
-		return NULL;
-	}
-	outbuf = string;
-	outbytesleft = stringsize;
-	SDL_memset(outbuf, 0, 4);
-
-	while ( inbytesleft > 0 ) {
-		retCode = SDL_iconv(cd, &inbuf, &inbytesleft, &outbuf, &outbytesleft);
-		switch (retCode) {
-		    case SDL_ICONV_E2BIG:
-			{
-				char *oldstring = string;
-				stringsize *= 2;
-				string = SDL_realloc(string, stringsize);
-				if ( !string ) {
-					SDL_iconv_close(cd);
-					return NULL;
-				}
-				outbuf = string + (outbuf - oldstring);
-				outbytesleft = stringsize - (outbuf - string);
-				SDL_memset(outbuf, 0, 4);
-			}
-			break;
-		    case SDL_ICONV_EILSEQ:
-			/* Try skipping some input data - not perfect, but... */
-			++inbuf;
-			--inbytesleft;
-			break;
-		    case SDL_ICONV_EINVAL:
-		    case SDL_ICONV_ERROR:
-			/* We can't continue... */
-			inbytesleft = 0;
-			break;
-		}
-	}
-	SDL_iconv_close(cd);
-
-	return string;
-}

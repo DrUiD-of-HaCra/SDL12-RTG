@@ -1,0 +1,20 @@
+Short:        SDL 1.2 static library for RTG Amigas
+Uploader:     druid19@gmail.com
+Author:       SDL authors, Amiga port contributors and Daniel 'DrUiD' Betke
+Type:         dev/lib
+Version:      1.2.14-r2
+Architecture: m68k-amigaos
+Requires:     AmigaOS 3.x, 68020+ with FPU, CyberGraphX or Picasso96
+
+Static GCC nix20 library, headers, source and five AmigaShell examples.
+Audio uses AHI. This revision adds cursor warping and custom cursors,
+pointer confinement, Workbench icons and iconification, keyboard Unicode,
+IDCMP event access, iconv and loading libnix modules by name.
+
+WARNING: Experimental true-color software gamma. Keep gamma at 1.0 in
+production games. A custom ramp costs CPU time on every screen update.
+On WinUAE 68060 with JIT, a 640x480 32-bit software surface took
+0.42 ms to present at neutral gamma and 35.5 ms with a custom ramp.
+
+Installation and build instructions are in the archive's README.txt.
+https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r2

@@ -1,0 +1,50 @@
+{
+    "folders": [
+        { "name": "SDL12-RTG", "path": "." }
+    ],
+    "tasks": {
+        "version": "2.0.0",
+        "tasks": [
+            {
+                "label": "SDL: build static",
+                "type": "process",
+                "command": "powershell.exe",
+                "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder:SDL12-RTG}/build.ps1"],
+                "group": { "kind": "build", "isDefault": true },
+                "problemMatcher": []
+            },
+            {
+                "label": "SDL: build shared",
+                "type": "process",
+                "command": "powershell.exe",
+                "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder:SDL12-RTG}/build.ps1", "-Shared"],
+                "group": "build",
+                "problemMatcher": []
+            },
+            {
+                "label": "SDL: build baseline",
+                "type": "process",
+                "command": "powershell.exe",
+                "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder:SDL12-RTG}/tests/prepare-baseline.ps1"],
+                "problemMatcher": []
+            },
+            {
+                "label": "SDL: build native tests",
+                "type": "process",
+                "command": "powershell.exe",
+                "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder:SDL12-RTG}/tests/build-tests.ps1", "-Shared"],
+                "problemMatcher": []
+            },
+            {
+                "label": "SDL: test in WinUAE",
+                "dependsOrder": "sequence",
+                "dependsOn": ["SDL: build static", "SDL: build shared", "SDL: build baseline", "SDL: build native tests"],
+                "type": "process",
+                "command": "powershell.exe",
+                "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder:SDL12-RTG}/tests/run-tests.ps1", "-Shared"],
+                "group": { "kind": "test", "isDefault": true },
+                "problemMatcher": []
+            }
+        ]
+    }
+}

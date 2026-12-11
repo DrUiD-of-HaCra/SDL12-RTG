@@ -3,10 +3,39 @@ SDL12-RTG: classic Amiga 68k SDL 1.2 fork
 Upstream: https://github.com/AmigaPorts/libSDL12
 Upstream revision: 324f6bc150eea7fbf25a0fb9a4d26f1ef6b9d984
 Fork: https://github.com/DrUiD-of-HaCra/SDL12-RTG
-Branch: rtg-dev. Aminet release tag: 1.2.14-r1.
+Branch: rtg-dev. Release tags: 1.2.14-r2 and 1.2.14-shared-r2.
 SDL version: 1.2.14. Original LGPL terms: COPYING.
 Release r1 adds the Amiga-specific SDL_AmigaSetWindowZoomBox() extension.
 Original port and author credits remain in README and the source headers.
+
+Classic SDL 1.2 APIs (2026-12-10)
+--------------------------------
+The static library and SDL12RTG.library 1.3 support pointer warping, custom
+Intuition cursors and Workbench AppIcons. Double-clicking an AppIcon reopens
+the window and preserves the SDL surface. SDL_GetWMInfo exposes the current
+Intuition Window pointer. Enabled SDL_SYSWMEVENT messages carry the IDCMP
+class in the existing data field. Keyboard Unicode conversion uses the
+system keymap and optional codesets.library V6, with a Latin-1 fallback.
+WARNING: True-color software gamma is experimental. Keep gamma at 1.0 in
+production games. A custom ramp adds CPU work to every updated pixel during
+CGX presentation. See release/r2-notes.txt for measured presentation times.
+Native double-buffered screen flips do not support this correction.
+The CPU feature queries cover all SDL 1.2 entry points. SDL_LoadObject,
+SDL_LoadFunction and SDL_UnloadObject support libnix modules with named
+exports. Link shared clients with the matching libSDL12RTG.a.
+Native regression logs are in tests/results/classic-api-{static,shared}.log.
+
+CGX input grab and iconv (2026-12-09)
+------------------------------------
+The static build and SDL12RTG.library 1.2 support SDL_WM_GrabInput.
+The CGX input handler confines the pointer to the active window's client
+area. The requested mode survives focus changes and window recreation.
+SDL_iconv_open, SDL_iconv and SDL_iconv_close are resident exports.
+SDL_iconv_string in the shared import archive allocates its result in the
+client runtime. Release it with SDL_free. Link against the matching
+libSDL12RTG.a and copy SDL12RTG.library to LIBS: on the target system.
+tests/build-tests.ps1 -Shared and tests/run-tests.ps1 -Shared exercise
+both linkage modes using the same native grab-iconv client.
 
 Scope
 -----
@@ -35,17 +64,38 @@ Build.cmd -Cpu 68060              select another CPU (020/030/040/060)
 Toolchain: local AmigaDev GCC 16, -O2 -mhard-float -mcrt=nix20.
 dev/Rebuild-SDL.cmd now builds this fork and installs it.
 The previous SDK library is retained as libSDL-before-rtg-fork.a.
-SDL is linked statically: rebuild each application to pick up the changes.
+The default build links SDL statically.
 The old dev/sources/libSDL12-master directory remains as a reference.
 
-Shared library
---------------
-Build.cmd -Shared builds SDL12RTG.library and the GCC import archive
-libSDL12RTG.a. Install the resident file in LIBS: and link clients with
--lSDL12RTG. The shared Aminet package is SDL12-RTG_lib.lha (util/libs).
-Applications built for the historical SDL.library use a different ABI.
-See release/1.2.14-shared-r1/README.txt for ABI details,
-toolchain requirements and installation instructions.
+Shared library for AmigaOS 3.x
+------------------------------
+Build.cmd -Shared                    build SDL12RTG.library and libSDL12RTG.a
+Build.cmd -Shared -Install           also stage both files in the local SDK
+Products are in build/shared-68020/ by default. -Cpu selects the target.
+Copy SDL12RTG.library to LIBS: on the Amiga. Rebuild clients with the r1
+headers, the normal GCC stack calling convention and -lSDL12RTG. The
+import archive opens the library and resolves symbols by name at startup.
+The packaged shared-r1 resident library version is 1.1. SDL_Linked_Version reports SDL 1.2.14.
+Programs compiled for the historical SDL.library use a different ABI.
+
+Each opening process has its own SDL state. Worker processes receive the
+opener's A4 data base. Public RWops and FILE callbacks use the client's
+C runtime. The list of exported entry points is in shared/SDL12RTG.def.
+Applications that use AmigaOS library/device bases directly must acquire
+their own references. DruidFire does this for CGX and timer.device.
+
+The GCC 16.2-rc26 libnix startup object loses the library base in its
+symbol resolver. shared/libnix/init_shared.c uses the corrected upstream
+startup from AmigaPorts/libnix at f014ad6547031a418bbf3f02113b350c8f99c352
+(sources/startup/init_shared.c, upstream public-domain runtime). The local
+expunge routine also returns zero while clients still hold the library.
+Source: https://github.com/AmigaPorts/libnix/tree/f014ad6547031a418bbf3f02113b350c8f99c352
+
+Aminet package SDL12-RTG_lib.lha (util/libs). Installation instructions: release/1.2.14-shared-r2/README.txt.
+
+From Projects/DruidFire, Build.cmd -Shared -Test builds both front ends and
+runs the CLI Dhrystone benchmark and graphical selftest in an isolated
+WinUAE profile. run.ps1 -SharedCpu 68020 -UiTest checks the interface.
 
 Validation / measurements
 -------------------------

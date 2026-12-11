@@ -100,7 +100,7 @@ Uint32 SDL_Swap2x16_b(Uint32 x) {
 #ifdef APOLLO_BLIT
 	__asm__("rorw #8,%0\n\tswap %0\n\trorw #8,%0\n\tswap %0\t\n" : "=d" (x) :  "0" (x) : "cc");
 #else
-	x = ((x >> 8) & 0x00ff00ffUL) | ((x << 8) & 0xff00ff00UL);
+	x = ((x>>8)&0x00ff00ffUL) | ((x<<8)&0xff00ff00UL);
 #endif
 	return x;
 }
@@ -129,10 +129,10 @@ void bcopy_swap2(APTR dst, APTR src, int size) {
 			//UWORD a = *s;
 
 			//*d = ((a >> 8) & 0xff) | ((a & 0xff) << 8);
-			*tail_d = SDL_Swap16(*tail_s);
+			*tail_d = SDL_Swap16( *tail_s );
 
 			tail_s++;
-			tail_d++;
+                tail_d++;
 			size -= 2;
 		} while ( size > 0 );
 	}
@@ -227,7 +227,7 @@ int CGX_SetupImage(_THIS, SDL_Surface *screen) {
 	 * freed multi-megabyte blocks during repeated window/fullscreen changes.
 	 * CGX_DestroyImage owns this storage; generic SDL surface code never does.
 	 */
-	screen->pixels = AllocVec((screen->h) * screen->pitch, MEMF_PUBLIC);
+        screen->pixels = AllocVec( (screen->h) * screen->pitch, MEMF_PUBLIC );
 
 	if ( screen->pixels == NULL ) {
 		SDL_OutOfMemory();
@@ -250,7 +250,7 @@ void CGX_DestroyImage(_THIS, SDL_Surface *screen) {
 	if ( this->hidden->bmap )FreeBitMap(this->hidden->bmap);
 	this->hidden->bmap = 0;
 	if ( SDL_Ximage) {
-		FreeVec(SDL_Ximage);
+		FreeVec( SDL_Ximage );
 		SDL_Ximage = NULL;
 	}
 	if ( screen ) {
@@ -574,6 +574,57 @@ static void CGX_FakeUpdate(_THIS, int numrects, SDL_Rect *rects) {
 }
 
 
+// Apply RGB ramps to a bounded scanline buffer without modifying client pixels.
+static void present_gamma( _THIS, int count, SDL_Rect *rects )
+{
+    SDL_Surface *screen = this->screen;
+    struct RastPort source;
+    InitRastPort( &source );
+    source.BitMap = this->hidden->bmap;
+    for ( int i = 0; i < count; ++i )
+    {
+        SDL_Rect rect = rects[i];
+        int right = SDL_min( screen->w, rect.x + rect.w );
+        int bottom = SDL_min( screen->h, rect.y + rect.h );
+        for ( int y = SDL_max( rect.y, 0 ); y < bottom; ++y )
+        {
+            for ( int x = SDL_max( rect.x, 0 ); x < right; )
+            {
+                Uint8 rgb[128][3];
+                int n = right - x;
+                if ( n > 128 )
+                {
+                    n = 128;
+                }
+                if ( source.BitMap && !screen->hwdata->lock )
+                {
+                    ReadPixelArray( rgb, 0, 0, sizeof( rgb ), &source, x, y, n, 1, RECTFMT_RGB );
+                }
+                else
+                {
+                    int bytes = screen->format->BytesPerPixel;
+                    Uint8 *p = (Uint8 *)screen->pixels + y * screen->pitch + x * bytes;
+                    for ( int k = 0; k < n; ++k, p += bytes )
+                    {
+                        Uint32 pixel = 0;
+                        memcpy( (Uint8 *)&pixel + sizeof( pixel ) - bytes, p, bytes );
+                        SDL_GetRGB( pixel, screen->format, &rgb[k][0], &rgb[k][1], &rgb[k][2] );
+                    }
+                }
+                for ( int k = 0; k < n; ++k )
+                {
+                    for ( int c = 0; c < 3; ++c )
+                    {
+                        rgb[k][c] = this->gamma[256*c+rgb[k][c]] >> 8;
+                    }
+                }
+                WritePixelArray( rgb, 0, 0, sizeof( rgb ), SDL_RastPort, x, y, n, 1, RECTFMT_RGB );
+                x += n;
+            }
+        }
+    }
+}
+
 static void CGX_NormalUpdate(_THIS, int numrects, SDL_Rect *rects) {
 	int i, format, customroutine = 0;
 	unsigned char *bm_address;
@@ -583,6 +634,16 @@ static void CGX_NormalUpdate(_THIS, int numrects, SDL_Rect *rects) {
 	int bpp;
 
 #endif
+    if ( !SDL_Window )
+    {
+        return;
+    }
+    if ( this->hidden->gamma_active && this->screen->format->BitsPerPixel >= 15 &&
+         !(this->screen->flags & (SDL_OPENGL | SDL_DOUBLEBUF)) )
+    {
+        present_gamma( this, numrects, rects );
+        return;
+    }
 	if ( this->screen->flags & SDL_HWSURFACE ) {
 		if ( this->screen->hwdata->lock ) // if there is a lock(only sdl_benchmark i see do this) we need release the look before call bltbitmaprastport
 		{
@@ -943,6 +1004,17 @@ static void CGX_NormalUpdate(_THIS, int numrects, SDL_Rect *rects) {
 
 // need on toggle fullscreen
 void CGX_RefreshDisplay(_THIS) {
+    if ( !SDL_Window )
+    {
+        return;
+    }
+    if ( this->hidden->gamma_active && this->screen->format->BitsPerPixel >= 15 &&
+         !(this->screen->flags & (SDL_OPENGL | SDL_DOUBLEBUF)) )
+    {
+        SDL_Rect area = { 0, 0, this->screen->w, this->screen->h };
+        present_gamma( this, 1, &area );
+        return;
+    }
 	int i, format, customroutine = 0;
 
 	unsigned char *bm_address;

@@ -110,56 +110,44 @@ struct Window *SDL_AmigaWindowAddr(void) {
 }
 
 static struct IBox window_zoom_box;
-void SDL_AmigaSetWindowZoomBox(const struct IBox *box) {
-	if (box)
-		window_zoom_box = *box;
-	else
-		window_zoom_box.Width = 0;
+
+// Set the Intuition window rectangle used for zooming.
+void SDL_AmigaSetWindowZoomBox( const struct IBox *box )
+{
+    if ( box )
+        window_zoom_box = *box;
+    else
+        window_zoom_box.Width = 0;
 }
 
-int CGX_SetGamma(_THIS, float red, float green, float blue) {
-	SDL_SetError("Gamma correction not supported");
-	return -1;
+// Apply the SDL ramp during presentation of a backed true-color surface.
+static int CGX_SetGammaRamp( _THIS, Uint16 *ramp )
+{
+    if ( !this->screen || this->screen->format->BitsPerPixel < 15 ||
+         (this->screen->flags & (SDL_OPENGL | SDL_DOUBLEBUF)) ||
+         (!SDL_Ximage && !this->hidden->bmap) )
+    {
+        SDL_SetError( "Gamma requires a backed true-color CGX surface" );
+        return -1;
+    }
+    SDL_Lock_EventThread( );
+    this->hidden->gamma_active = 0;
+    for ( int i = 0; i < 768; ++i )
+    {
+        if ( (ramp[i] >> 8) != (i & 255) )
+        {
+            this->hidden->gamma_active = 1;
+            break;
+        }
+    }
+    if ( SDL_Window )
+    {
+        SDL_Rect area = { 0, 0, this->screen->w, this->screen->h };
+        this->UpdateRects( this, 1, &area );
+    }
+    SDL_Unlock_EventThread( );
+    return 0;
 }
-
-int CGX_GetGamma(_THIS, float red, float green, float blue) {
-	SDL_SetError("Gamma correction not supported");
-	return -1;
-}
-
-int CGX_SetGammaRamp(_THIS, Uint16 *ramp) {
-#if 0
-	Int i, ncolors;
-	XColor xcmap[256];
-
-	/* See if actually setting the gamma is supported */
-	if ( SDL_Visual->class != DirectColor ) {
-		SDL_SetError("Gamma correction not supported on this visual");
-		return(-1);
-	}
-
-	/* Calculate the appropriate palette for the given gamma ramp */
-	ncolors = SDL_Visual->map_entries;
-	for ( i=0; i<ncolors; ++i ) {
-		Uint8 c = (256 * i / ncolors);
-		xcmap[i].pixel = SDL_MapRGB(this->screen->format, c, c, c);
-		xcmap[i].red   = ramp[0*256+c];
-		xcmap[i].green = ramp[1*256+c];
-		xcmap[i].blue  = ramp[2*256+c];
-		xcmap[i].flags = (DoRed|DoGreen|DoBlue);
-	}
-	XStoreColors(GFX_Display, SDL_XColorMap, xcmap, ncolors);
-	XSync(GFX_Display, False);
-
-	return(0);
-
-#else
-	SDL_SetError("Gamma correction not supported on this visual");
-	return (-1);
-
-#endif
-}
-
 static void DestroyScreen(_THIS) {
 	if ( currently_fullscreen) {
 		if ( this->hidden->dbuffer == 2 ) {
@@ -278,8 +266,8 @@ static SDL_VideoDevice *CGX_CreateDevice(int devindex) {
 	device->UnlockHWSurface = CGX_UnlockHWSurface;
 	device->FlipHWSurface = CGX_FlipHWSurface;
 	device->FreeHWSurface = CGX_FreeHWSurface;
-	device->SetGamma = CGX_SetGamma;
-	device->GetGamma = CGX_GetGamma;
+	device->SetGamma = NULL;
+	device->GetGamma = NULL;
 	device->SetGammaRamp = CGX_SetGammaRamp;
 	device->GetGammaRamp = NULL;
 #ifdef SDL_VIDEO_OPENGL
@@ -291,8 +279,10 @@ static SDL_VideoDevice *CGX_CreateDevice(int devindex) {
 #endif
 	device->SetIcon = CGX_SetIcon;
 	device->SetCaption = CGX_SetCaption;
-	device->IconifyWindow = NULL; /* CGX_IconifyWindow; */
-	device->GrabInput = NULL /* CGX_GrabInput*/;
+	device->IconifyWindow = CGX_IconifyWindow;
+#ifdef SDL_CGX_INPUT_GRAB
+	device->GrabInput = CGX_GrabInput;
+#endif
 	device->GetWMInfo = CGX_GetWMInfo;
 	device->FreeWMCursor = amiga_FreeWMCursor;
 	device->CreateWMCursor = amiga_CreateWMCursor;
@@ -561,10 +551,10 @@ static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
 
 #undef current_w
 #undef current_h
-    this->info.current_w=SDL_Display->Width;
-    this->info.current_h=SDL_Display->Height;
-#define current_w (this->hidden->current_w)
-#define current_h (this->hidden->current_h)
+        this->info.current_w = SDL_Display->Width;
+        this->info.current_h = SDL_Display->Height;
+#define current_w ( this->hidden->current_w )
+#define current_h ( this->hidden->current_h )
 
 	D(bug("Checking if we are using a CGX native display...\n"));
 
@@ -713,6 +703,10 @@ static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
 
 void CGX_DestroyWindow(_THIS, SDL_Surface *screen) {
 	D(bug("Destroy Window...\n"));
+	if ( this->GrabInput )
+	{
+		this->GrabInput( this, SDL_GRAB_OFF );
+	}
 
 	if ( !SDL_windowid) {
 		/* Hide the managed window */
@@ -770,9 +764,9 @@ static void CGX_SetSizeHints(_THIS, int w, int h, Uint32 flags) {
 		WindowLimits(SDL_Window, 32, 32, 4096, 4096);
 	} else {
         /* Intuition limits include borders; SDL sizes describe the client. */
-        int outerw=w+SDL_Window->BorderLeft+SDL_Window->BorderRight;
-        int outerh=h+SDL_Window->BorderTop+SDL_Window->BorderBottom;
-        WindowLimits(SDL_Window,outerw,outerh,outerw,outerh);
+            int outerw = w + SDL_Window->BorderLeft + SDL_Window->BorderRight;
+            int outerh = h + SDL_Window->BorderTop + SDL_Window->BorderBottom;
+            WindowLimits( SDL_Window, outerw, outerh, outerw, outerh );
 	}
 	if ( flags & SDL_FULLSCREEN ) {
 		flags &= ~SDL_RESIZABLE;
@@ -789,6 +783,73 @@ static void CGX_SetSizeHints(_THIS, int w, int h, Uint32 flags) {
 	//				w/*+SDL_Window->BorderLeft+SDL_Window->BorderRight */,
 	//				h/*+SDL_Window->BorderTop+SDL_Window->BorderBottom */);
 	//}
+}
+
+// Use identical window attributes before and after iconification.
+static struct Window *open_workbench_window( _THIS, int left, int top, int w, int h, Uint32 flags )
+{
+    return OpenWindowTags( NULL, WA_Left, left, WA_Top, top, WA_InnerWidth, w, WA_InnerHeight, h,
+										WA_Flags, WFLG_REPORTMOUSE | WFLG_ACTIVATE | WFLG_RMBTRAP | ((flags & SDL_NOFRAME) ? 0 : (WFLG_DEPTHGADGET | WFLG_CLOSEGADGET | WFLG_DRAGBAR | ((flags & SDL_RESIZABLE) ? WFLG_SIZEGADGET | WFLG_SIZEBBOTTOM : 0))),
+										WA_IDCMP,
+                            IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS |
+                                IDCMP_NEWSIZE | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
+										WA_PubScreen, (ULONG)SDL_Display,
+										WA_GimmeZeroZero, TRUE,
+										((flags&SDL_RESIZABLE)&&!(flags&SDL_NOFRAME)&&
+                              window_zoom_box.Width>0)
+                                ? WA_Zoom
+                                : TAG_IGNORE,
+                            (ULONG)&window_zoom_box,
+										TAG_DONE);
+}
+
+// Detach the native window while retaining the SDL screen and its pixel storage.
+void CGX_SuspendWindow( _THIS )
+{
+    if ( this->GrabInput )
+    {
+        this->GrabInput( this, SDL_GRAB_OFF );
+    }
+    SDL_AmigaLockWindow( );
+    this->hidden->icon_left = SDL_Window->LeftEdge;
+    this->hidden->icon_top = SDL_Window->TopEdge;
+    CloseWindow( SDL_Window );
+    SDL_Window = NULL;
+    _sdl_windowaddr = 0;
+    SDL_RastPort = NULL;
+    SDL_AmigaUnlockWindow( );
+    SDL_PrivateAppActive( 0, SDL_APPACTIVE | SDL_APPINPUTFOCUS | SDL_APPMOUSEFOCUS );
+}
+
+// Recreate the window around the existing surface after Workbench activation.
+int CGX_ResumeWindow( _THIS )
+{
+    SDL_AmigaLockWindow( );
+    SDL_Window = open_workbench_window( this, this->hidden->icon_left, this->hidden->icon_top,
+                                       current_w, current_h, this->screen->flags );
+    if ( SDL_Window )
+    {
+        SDL_RastPort = SDL_Window->RPort;
+        _sdl_windowaddr = (ULONG)SDL_Window;
+        CGX_SetSizeHints( this, current_w, current_h, this->screen->flags );
+        CGX_SetCaption( this, this->wm_title, this->wm_icon );
+        if ( this->GrabInput && this->input_grab != SDL_GRAB_OFF )
+        {
+            this->GrabInput( this, this->input_grab );
+        }
+    }
+    SDL_AmigaUnlockWindow( );
+    if ( !SDL_Window )
+    {
+        SDL_SetError( "Could not reopen the Workbench window" );
+        return 0;
+    }
+    SDL_SetCursor( NULL );
+    SDL_PrivateAppActive( 1, SDL_APPACTIVE );
+    SDL_Rect area = { 0, 0, current_w, current_h };
+    this->UpdateRects( this, 1, &area );
+    SDL_PrivateExpose( );
+    return 1;
 }
 
 int CGX_CreateWindow(_THIS, SDL_Surface *screen,
@@ -919,7 +980,9 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
 			}
 			SDL_Window = OpenWindowTags(NULL, WA_Left, left, WA_Top, top, WA_Width, w, WA_Height, h,
 										WA_Flags, WFLG_ACTIVATE | WFLG_RMBTRAP | WFLG_BORDERLESS | WFLG_REPORTMOUSE,
-										WA_IDCMP, IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
+										WA_IDCMP,
+                            IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE |
+                                IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
 										WA_CustomScreen, (ULONG)SDL_Display,
 										TAG_DONE);
 			if ( SDL_Window) {
@@ -929,19 +992,7 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
 			}
 			D(bug("Opening backdrop window %ldx%ld on display %lx!\n", w, h, SDL_Display));
 		} else {
-			/* Create GimmeZeroZero window when OpenGL is used */
-			unsigned long gzz = TRUE;
-			/*if( flags & SDL_OPENGL ) {
-				gzz = TRUE;
-			}*/
-
-			SDL_Window = OpenWindowTags(NULL, WA_Left, left, WA_Top, top, WA_InnerWidth, w, WA_InnerHeight, h,
-										WA_Flags, WFLG_REPORTMOUSE | WFLG_ACTIVATE | WFLG_RMBTRAP | ((flags & SDL_NOFRAME) ? 0 : (WFLG_DEPTHGADGET | WFLG_CLOSEGADGET | WFLG_DRAGBAR | ((flags & SDL_RESIZABLE) ? WFLG_SIZEGADGET | WFLG_SIZEBBOTTOM : 0))),
-										WA_IDCMP, IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_NEWSIZE | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
-										WA_PubScreen, (ULONG)SDL_Display,
-										WA_GimmeZeroZero, gzz,
-										((flags & SDL_RESIZABLE) && !(flags & SDL_NOFRAME) && window_zoom_box.Width > 0) ? WA_Zoom : TAG_IGNORE, (ULONG)&window_zoom_box,
-										TAG_DONE);
+			SDL_Window = open_workbench_window( this, left, top, w, h, flags );
 
 			D(bug("Opening WB window of size: %ldx%ld!\n", w, h));
 		}
@@ -1030,23 +1081,27 @@ int CGX_ResizeWindow(_THIS,
 	D(bug("CGX_ResizeWindow\n"));
 	if ( !SDL_windowid) {
 		/* Resize the window manager window */
-		int outerw=w+SDL_Window->BorderLeft+SDL_Window->BorderRight;
-		int outerh=h+SDL_Window->BorderTop+SDL_Window->BorderBottom;
-		int attempts;
+		int outerw = w + SDL_Window->BorderLeft + SDL_Window->BorderRight;
+                int outerh = h + SDL_Window->BorderTop + SDL_Window->BorderBottom;
+                int attempts;
 		CGX_SetSizeHints(this, w, h, flags);
 		current_w = w;
 		current_h = h;
 
-		ChangeWindowBox(SDL_Window, SDL_Window->LeftEdge, SDL_Window->TopEdge, outerw,outerh);
-        /* Intuition processes ChangeWindowBox asynchronously. An immediate
+		ChangeWindowBox( SDL_Window, SDL_Window->LeftEdge, SDL_Window->TopEdge, outerw, outerh );
+                /* Intuition processes ChangeWindowBox asynchronously. An immediate
          * first update otherwise clips the new image to the old layer. */
-        for(attempts=0;attempts<50;attempts++){
-            if(SDL_Window->Width==outerw&&SDL_Window->Height==outerh)break;
-            Delay(1);
-        }
-        if(SDL_Window->Width!=outerw||SDL_Window->Height!=outerh){
-            SDL_SetError("Intuition did not accept requested client size");return -1;
-        }
+                for ( attempts = 0; attempts < 50; attempts++ )
+                {
+                    if ( SDL_Window->Width == outerw && SDL_Window->Height == outerh )
+                        break;
+                    Delay( 1 );
+                }
+                if ( SDL_Window->Width != outerw || SDL_Window->Height != outerh )
+                {
+                    SDL_SetError( "Intuition did not accept requested client size" );
+                    return -1;
+                }
 
 		screen->w = w;
 		screen->h = h;
@@ -1071,11 +1126,19 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 	SDL_Lock_EventThread();
 	SDL_AmigaLockWindow();
 
+    if ( !CGX_RestoreIcon( this ) )
+    {
+        SDL_AmigaUnlockWindow( );
+        SDL_Unlock_EventThread( );
+        return NULL;
+    }
+
 // Check if the window needs to be closed or can be resized
 
 	if ((flags & SDL_FULLSCREEN) || (current && current->flags & SDL_FULLSCREEN && !(flags & SDL_FULLSCREEN)))
 		needcreate = 1;
-    if(current&&((current->flags^flags)&(SDL_RESIZABLE|SDL_NOFRAME)))needcreate=1;
+    if ( current && ((current->flags^flags)&(SDL_RESIZABLE|SDL_NOFRAME)) )
+            needcreate = 1;
 
 // Check if we need to close an already existing videomode...
 	if ( current && current->flags & SDL_FULLSCREEN && !(flags & SDL_FULLSCREEN)) {
@@ -1347,7 +1410,8 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 	}
 #endif
 
-    current->flags=(current->flags&~(SDL_RESIZABLE|SDL_NOFRAME))|(flags&(SDL_RESIZABLE|SDL_NOFRAME));
+    current->flags = (current->flags&~(SDL_RESIZABLE|SDL_NOFRAME)) |
+                         (flags&(SDL_RESIZABLE|SDL_NOFRAME));
 
 	done:
 	Delay(1);
@@ -1464,15 +1528,23 @@ static void SetSingleColor(Uint32 fmt, unsigned char r, unsigned char g, unsigne
 
 /* Update the current mouse state and position */
 static void CGX_UpdateMouse(_THIS) {
-    int x,y;
-    SDL_Lock_EventThread();
-    x=SDL_Display->MouseX-SDL_Window->LeftEdge-SDL_Window->BorderLeft;
-    y=SDL_Display->MouseY-SDL_Window->TopEdge-SDL_Window->BorderTop;
-    if(x>=0&&y>=0&&x<current_w&&y<current_h){
-        SDL_PrivateAppActive(1,SDL_APPMOUSEFOCUS);
-        SDL_PrivateMouseMotion(0,0,x,y);
-    }else SDL_PrivateAppActive(0,SDL_APPMOUSEFOCUS);
-    SDL_Unlock_EventThread();
+    int x, y;
+    SDL_Lock_EventThread( );
+    if ( !SDL_Window )
+    {
+        SDL_Unlock_EventThread( );
+        return;
+    }
+    x = SDL_Display->MouseX - SDL_Window->LeftEdge - SDL_Window->BorderLeft;
+    y = SDL_Display->MouseY - SDL_Window->TopEdge - SDL_Window->BorderTop;
+    if ( x >= 0 && y >= 0 && x < current_w && y < current_h )
+    {
+        SDL_PrivateAppActive( 1, SDL_APPMOUSEFOCUS );
+        SDL_PrivateMouseMotion( 0, 0, x, y );
+    }
+    else
+        SDL_PrivateAppActive( 0, SDL_APPMOUSEFOCUS );
+    SDL_Unlock_EventThread( );
 }
 
 static int CGX_SetColors(_THIS, int firstcolor, int ncolors, SDL_Color *colors) {
@@ -1549,6 +1621,7 @@ static void CGX_VideoQuit(_THIS) {
 	/* Shutdown everything that's still up */
 	/* The event thread should be done, so we can touch SDL_Display */
 	D(bug("CGX_VideoQuit\n"));
+    CGX_QuitIcon( this );
 
 	if ( SDL_Display != NULL ) {
 		/* Clean up OpenGL */

@@ -48,6 +48,10 @@ static char rcsid =
 #include <proto/keymap.h>
 #include <inline/dos.h>
 #include <inline/keymap.h>
+#ifdef SDL_CLASSIC_RTG
+#include <proto/codesets.h>
+static Uint16 keyboard_unicode[256];
+#endif
 
 /* The translation tables from an Amiga keysym to a SDL keysym */
 static SDLKey MISC_keymap[256];
@@ -64,13 +68,17 @@ struct MsgPort *ConPort = NULL;
 */
 #define MOUSE_FUDGE_FACTOR    8
 
-void SDL_AmigaNoLowerTaskpri(void) {
+// Disable task-priority lowering in the Amiga backend.
+void SDL_AmigaNoLowerTaskpri( void )
+{
 	_sdl_no_lower_taskpri = 1;
 }
 
+#ifndef SDL_CLASSIC_RTG
 SDL_bool SDL_HasMMX(void) {
 	return SDL_FALSE;
 }
+#endif
 
 //extern size_t SDL_strlcpy(char *, const char *, size_t);
 /*
@@ -192,7 +200,7 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 		case IDCMP_ACTIVEWINDOW:
 			this->hidden->window_active = 1;
 			this->hidden->oldqual = 0;
-			posted = SDL_PrivateAppActive(1, SDL_APPMOUSEFOCUS);
+			posted = SDL_PrivateAppActive( 1, SDL_APPMOUSEFOCUS | SDL_APPINPUTFOCUS );
 			if ( !_sdl_no_lower_taskpri ) {
 				fh = Open("env:SDL_NOLOWERTASKPRI", 1005);
 				if ( !fh ) {
@@ -205,7 +213,7 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 			/* Losing mouse coverage? */
 		case IDCMP_INACTIVEWINDOW:
 			this->hidden->window_active = 0;
-			posted = SDL_PrivateAppActive(0, SDL_APPMOUSEFOCUS);
+			posted = SDL_PrivateAppActive( 0, SDL_APPMOUSEFOCUS | SDL_APPINPUTFOCUS );
 			if ( !_sdl_no_lower_taskpri ) {
 				fh = Open("env:SDL_NOLOWERTASKPRI", 1005);
 				if ( !fh ) {
@@ -251,11 +259,14 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 		case IDCMP_MOUSEBUTTONS:
             /* Motion is coalesced until the end of the pump. Flush the event's
              * own position before the button, including zero coordinates. */
-            SDL_PrivateMouseMotion(0,0,msg->MouseX-SDL_Window->BorderLeft,
-                                       msg->MouseY-SDL_Window->BorderTop);
-            mousex=mousey=-16000;
+                    SDL_PrivateMouseMotion( 0, 0, msg->MouseX - SDL_Window->BorderLeft,
+                                             msg->MouseY - SDL_Window->BorderTop );
+                    mousex = mousey = -16000;
 			if ( !(code & IECODE_UP_PREFIX)) {
-				if ( msg->MouseX < SDL_Window->BorderLeft || msg->MouseY < SDL_Window->BorderTop || msg->MouseX >= (current_w + SDL_Window->BorderLeft) || msg->MouseY >= (current_h + SDL_Window->BorderTop)) {
+				if ( msg->MouseX < SDL_Window->BorderLeft || msg->MouseY < SDL_Window->BorderTop ||
+                             msg->MouseX >= (current_w+SDL_Window->BorderLeft) ||
+                             msg->MouseY >= (current_h+SDL_Window->BorderTop) )
+                        {
 					break;
 				}
 				posted = SDL_PrivateMouseButton(SDL_PRESSED,
@@ -272,7 +283,9 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 		case IDCMP_RAWKEY:
 
 			/* Key press? */
-			if ((msg->Qualifier & IEQUALIFIER_LALT) && (msg->Qualifier & IEQUALIFIER_CONTROL) && (code == 0x25)) {
+			if ( (msg->Qualifier&IEQUALIFIER_LALT) &&
+                             (msg->Qualifier&IEQUALIFIER_CONTROL) && (code==0x25) )
+                        {
 				extern int skipframe, toggle;
 
 				if ( skipframe == 0 ) {
@@ -301,7 +314,30 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 					break;
 				}
 			}
-			if ( !(code & IECODE_UP_PREFIX)) {
+			#ifdef SDL_CLASSIC_RTG
+            {
+                extern struct Library *KeymapBase;
+                SDL_keysym sym;
+                int pressed = !(code & IECODE_UP_PREFIX);
+                amiga_TranslateKey( code & ~IECODE_UP_PREFIX, qual, &sym );
+                sym.unicode = 0;
+                if ( pressed && SDL_TranslateUNICODE && KeymapBase )
+                {
+                    struct InputEvent ie = { 0 };
+                    UBYTE byte[4];
+                    ie.ie_Class = IECLASS_RAWKEY;
+                    ie.ie_Code = code;
+                    ie.ie_Qualifier = qual;
+                    ie.ie_EventAddress = msg->IAddress ? *(APTR *)msg->IAddress : NULL;
+                    if ( MapRawKey( &ie, byte, sizeof( byte ), NULL ) == 1 )
+                    {
+                        sym.unicode = keyboard_unicode[byte[0]];
+                    }
+                }
+                posted = SDL_PrivateKeyboard( pressed ? SDL_PRESSED : SDL_RELEASED, &sym );
+            }
+#else
+            if ( !(code & IECODE_UP_PREFIX)) {
 				SDL_keysym keysym;
 				posted = SDL_PrivateKeyboard(SDL_PRESSED,
 											 amiga_TranslateKey(code, msg->Qualifier, &keysym));
@@ -329,6 +365,7 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 												 amiga_TranslateKey(code, 0, &keysym));
 				}
 			}
+#endif
 			break;
 			// code from powersdl (not work when press a key and release qualifier before key.key is repeat endless
 
@@ -390,11 +427,11 @@ printf("MapNotify!\n");
 
 			/* Have we been resized? */
 		case IDCMP_REFRESHWINDOW:
-            BeginRefresh(SDL_Window);
-            CGX_RefreshDisplay(this);
-            EndRefresh(SDL_Window,TRUE);
-            posted=SDL_PrivateExpose();
-            break;
+                    BeginRefresh( SDL_Window );
+                    CGX_RefreshDisplay( this );
+                    EndRefresh( SDL_Window, TRUE );
+                    posted = SDL_PrivateExpose( );
+                    break;
 		case IDCMP_NEWSIZE:
 			SDL_PrivateResize(SDL_Window->Width - SDL_Window->BorderLeft - SDL_Window->BorderRight,
 							  SDL_Window->Height - SDL_Window->BorderTop - SDL_Window->BorderBottom);
@@ -414,6 +451,7 @@ printf("MapNotify!\n");
 				SDL_SysWMmsg wmmsg;
 
 				SDL_VERSION(&wmmsg.version);
+				wmmsg.data = msg->Class;
 #if 0
 				wmmsg.subsystem = SDL_SYSWM_CGX;
 				wmmsg.event.xevent = xevent;
@@ -432,7 +470,9 @@ printf("MapNotify!\n");
 void amiga_PumpEvents(_THIS) {
 	int pending;
 	struct IntuiMessage *m;
-	if ((!SDL_Window) || (!SDL_Window->UserPort))return;
+	CGX_PumpIcon( this );
+	if ( (!SDL_Window) || (!SDL_Window->UserPort) )
+            return;
 	mousex = -16000; // to collect only the last mousepos and detect if a mousemove have come.
 	mousey = -16000;
 	/* Keep processing pending events */
@@ -739,11 +779,15 @@ SDL_keysym *amiga_TranslateKey(int code, int qual, SDL_keysym *keysym) {
 		ie.ie_Class = IECLASS_RAWKEY;
 		ie.ie_SubClass = 0;
 		ie.ie_Code = code;
-		ie.ie_Qualifier = SDL_TranslateUNICODE ? qual : qual & ~(IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT | IEQUALIFIER_CAPSLOCK | IEQUALIFIER_CONTROL | IEQUALIFIER_LALT | IEQUALIFIER_RALT);
+		#ifdef SDL_CLASSIC_RTG
+        ie.ie_Qualifier = 0;
+#else
+        ie.ie_Qualifier = SDL_TranslateUNICODE ? qual : qual & ~(IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT | IEQUALIFIER_CAPSLOCK | IEQUALIFIER_CONTROL | IEQUALIFIER_LALT | IEQUALIFIER_RALT);
+#endif
 		//ie.ie_Qualifier		= qual;// & ~(IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT|IEQUALIFIER_CAPSLOCK);
 		ie.ie_EventAddress = NULL;
 
-		actual = MapRawKey(&ie, buffer, 4, NULL);
+		actual = KeymapBase ? MapRawKey( &ie, buffer, 4, NULL ) : 0;
 
 		if ( actual == 1 ) {
 			key = *buffer;
@@ -791,7 +835,7 @@ SDL_keysym *amiga_TranslateKey(int code, int qual, SDL_keysym *keysym) {
 		//}
 	}
 
-	keysym->unicode = unicode;
+keysym->unicode = unicode;
 
 	return (keysym);
 }
@@ -799,5 +843,19 @@ SDL_keysym *amiga_TranslateKey(int code, int qual, SDL_keysym *keysym) {
 #endif
 
 void amiga_InitOSKeymap(_THIS) {
+#ifdef SDL_CLASSIC_RTG
+    // Snapshot the system's single-byte encoding while codesets.library is open.
+    struct Library *CodesetsBase = OpenLibrary( "codesets.library", 6 );
+    struct codeset *encoding = CodesetsBase ? CodesetsFindA( NULL, NULL ) : NULL;
+    for ( int i = 0; i < 256; ++i )
+    {
+        ULONG scalar = encoding ? encoding->table[i].ucs4 : (ULONG)i;
+        keyboard_unicode[i] = scalar <= 0xffff ? scalar : 0xfffd;
+    }
+    if ( CodesetsBase )
+    {
+        CloseLibrary( CodesetsBase );
+    }
+#endif
 	amiga_InitKeymap();
 }

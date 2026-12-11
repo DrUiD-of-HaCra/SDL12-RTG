@@ -106,7 +106,7 @@ int SDL_SetGamma(float red, float green, float blue)
 		CalculateGammaRamp(blue, ramp[2]);
 		succeeded = SDL_SetGammaRamp(ramp[0], ramp[1], ramp[2]);
 	}
-	if ( (succeeded < 0) && video->SetGamma ) {
+	if ( (succeeded < 0) && video && video->SetGamma ) {
 		SDL_ClearError();
 		succeeded = video->SetGamma(this, red, green, blue);
 	}
@@ -134,7 +134,7 @@ int SDL_GetGamma(float *red, float *green, float *blue)
 			CalculateGammaFromRamp(blue, ramp[2]);
 		}
 	}
-	if ( (succeeded < 0) && video->GetGamma ) {
+	if ( (succeeded < 0) && video && video->GetGamma ) {
 		SDL_ClearError();
 		succeeded = video->GetGamma(this, red, green, blue);
 	}
@@ -155,9 +155,11 @@ int SDL_SetGammaRamp(const Uint16 *red, const Uint16 *green, const Uint16 *blue)
 	}
 
 	/* Lazily allocate the gamma tables */
-	if ( ! video->gamma ) {
-		SDL_GetGammaRamp(0, 0, 0);
+	if ( !video->gamma && SDL_GetGammaRamp( NULL, NULL, NULL ) < 0 ) {
+		return -1;
 	}
+	Uint16 previous[3 * 256];
+	SDL_memcpy( previous, video->gamma, sizeof( previous ) );
 
 	/* Fill the gamma table with the new values */
 	if ( red ) {
@@ -190,6 +192,10 @@ int SDL_SetGammaRamp(const Uint16 *red, const Uint16 *green, const Uint16 *blue)
 	} else {
 		SDL_SetError("Gamma ramp manipulation not supported");
 	}
+	if ( succeeded < 0 )
+	{
+		SDL_memcpy( video->gamma, previous, sizeof( previous ) );
+	}
 	return succeeded;
 }
 
@@ -197,6 +203,11 @@ int SDL_GetGammaRamp(Uint16 *red, Uint16 *green, Uint16 *blue)
 {
 	SDL_VideoDevice *video = current_video;
 	SDL_VideoDevice *this  = current_video;	
+	if ( !video )
+	{
+		SDL_SetError( "Video subsystem is not initialized" );
+		return -1;
+	}
 
 	/* Lazily allocate the gamma table */
 	if ( ! video->gamma ) {

@@ -1994,63 +1994,83 @@ static void BlitNto1(SDL_BlitInfo *info)
 /* Classic 68k: opaque byte-aligned RTG conversions. Keep alpha and colorkey
  * dispatch unchanged. Skips are bytes, not pixels: pitches need not be /4.
  * uint32 accesses require the same alignment as the existing SDL blitters. */
-#if defined(__mc68000__) && !defined(SDL_DISABLE_RTG_FAST_BLITS)
-#define RTG_BLIT32(NAME, EXPR) \
-static void NAME(SDL_BlitInfo *info) \
-{ \
-    int y, x, width = info->d_width; \
-    Uint8 *srow = info->s_pixels, *drow = info->d_pixels; \
-    const Uint32 rgbmask = info->src->Rmask | info->src->Gmask | info->src->Bmask; \
-    if (width <= 0 || info->d_height <= 0) return; \
-    for (y = 0; y < info->d_height; ++y) { \
-        const Uint32 *src = (const Uint32 *)srow; \
-        Uint32 *dst = (Uint32 *)drow; \
-        for (x = 0; x < width; ++x) { Uint32 p = src[x]; dst[x] = (EXPR); } \
-        srow += width * 4 + info->s_skip; \
-        drow += width * 4 + info->d_skip; \
-    } \
-}
-RTG_BLIT32(BlitRTG32Left8, p << 8)
-RTG_BLIT32(BlitRTG32Right8, p >> 8)
-RTG_BLIT32(BlitRTG32Swap, SDL_Swap32(p & rgbmask))
+#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+#define RTG_BLIT32( NAME, EXPR )                                                                             \
+    static void NAME( SDL_BlitInfo *info )                                                                   \
+    {                                                                \
+        int y, x, width = info->d_width;                                                                     \
+        Uint8 *srow = info->s_pixels, *drow = info->d_pixels;                                                \
+        const Uint32 rgbmask = info->src->Rmask | info->src->Gmask | info->src->Bmask;                       \
+        if ( width <= 0 || info->d_height <= 0 )                                                             \
+            return;                                                                                          \
+        for ( y = 0; y < info->d_height; ++y )                                                               \
+        {                                                             \
+            const Uint32 *src = (const Uint32 *)srow;                                                        \
+            Uint32 *dst = (Uint32 *)drow;                                                                    \
+            for ( x = 0; x < width; ++x )                                                                    \
+            {                                                                  \
+                Uint32 p = src[x];                                                                           \
+                dst[x] = ( EXPR );                                                                           \
+            }                                                                                                \
+            srow += width * 4 + info->s_skip;                                                                \
+            drow += width * 4 + info->d_skip;                                                                \
+        }                                                                                                    \
+    }
+RTG_BLIT32( BlitRTG32Left8, p << 8 )
+RTG_BLIT32( BlitRTG32Right8, p >> 8 )
+RTG_BLIT32( BlitRTG32Swap, SDL_Swap32( p &rgbmask ) )
 #undef RTG_BLIT32
 
-#define RTG_KEY32(NAME, EXPR) \
-static void NAME(SDL_BlitInfo *info) { \
-    int y,x; Uint8 *s=info->s_pixels,*d=info->d_pixels; \
-    Uint32 key=info->src->colorkey; \
-    Uint32 rgbmask=info->src->Rmask|info->src->Gmask|info->src->Bmask; \
-    for(y=0;y<info->d_height;y++){ \
-        const Uint32 *src=(const Uint32*)s; Uint32 *dst=(Uint32*)d; \
-        for(x=0;x<info->d_width;x++){Uint32 p=src[x];if(p!=key)dst[x]=(EXPR);} \
-        s+=info->d_width*4+info->s_skip;d+=info->d_width*4+info->d_skip; \
-    } \
-}
-RTG_KEY32(BlitRTGKeyLeft8,p<<8)
-RTG_KEY32(BlitRTGKeyRight8,p>>8)
-RTG_KEY32(BlitRTGKeySwap,SDL_Swap32(p & rgbmask))
-RTG_KEY32(BlitRTGKeyCopy,p & rgbmask)
+#define RTG_KEY32( NAME, EXPR )                                                                              \
+    static void NAME( SDL_BlitInfo *info )                                                                   \
+    {                                                                \
+        int y, x;                                                                                            \
+        Uint8 *s = info->s_pixels, *d = info->d_pixels;                                                      \
+        Uint32 key = info->src->colorkey;                                                                    \
+        Uint32 rgbmask = info->src->Rmask | info->src->Gmask | info->src->Bmask;                             \
+        for ( y = 0; y < info->d_height; y++ )                                                               \
+        {                                                             \
+            const Uint32 *src = (const Uint32 *)s;                                                           \
+            Uint32 *dst = (Uint32 *)d;                                                                       \
+            for ( x = 0; x < info->d_width; x++ )                                                            \
+            {                                                          \
+                Uint32 p = src[x];                                                                           \
+                if ( p != key )                                                                              \
+                    dst[x] = ( EXPR );                                                                       \
+            }                                                                                                \
+            s += info->d_width * 4 + info->s_skip;                                                           \
+            d += info->d_width * 4 + info->d_skip;                                                           \
+        }                                                                                                    \
+    }
+RTG_KEY32( BlitRTGKeyLeft8, p << 8 )
+RTG_KEY32( BlitRTGKeyRight8, p >> 8 )
+RTG_KEY32( BlitRTGKeySwap, SDL_Swap32( p &rgbmask ) )
+RTG_KEY32( BlitRTGKeyCopy, p &rgbmask )
 #undef RTG_KEY32
 
-static SDL_loblit RTG_Opaque32Blitter(SDL_PixelFormat *src, SDL_PixelFormat *dst)
+// Select a matching opaque 32-bit blit implementation.
+static SDL_loblit RTG_Opaque32Blitter( SDL_PixelFormat *src, SDL_PixelFormat *dst )
 {
-    if (src->BytesPerPixel != 4 || dst->BytesPerPixel != 4 || src->Amask || dst->Amask)
+    if ( src->BytesPerPixel != 4 || dst->BytesPerPixel != 4 || src->Amask || dst->Amask )
         return NULL;
     /* RGB and BGR shifted together by a byte; validate ALL channel masks. */
-    if ((src->Rmask == 0xff0000 && src->Gmask == 0xff00 && src->Bmask == 0xff) ||
-        (src->Rmask == 0xff && src->Gmask == 0xff00 && src->Bmask == 0xff0000)) {
-        if (dst->Rmask == (src->Rmask << 8) && dst->Gmask == (src->Gmask << 8) &&
-            dst->Bmask == (src->Bmask << 8)) return BlitRTG32Left8;
+    if ( (src->Rmask==0xff0000&&src->Gmask==0xff00&&src->Bmask==0xff) ||
+         (src->Rmask==0xff&&src->Gmask==0xff00&&src->Bmask==0xff0000) )
+    {
+        if ( dst->Rmask == (src->Rmask<<8) && dst->Gmask == (src->Gmask<<8) &&
+             dst->Bmask == (src->Bmask<<8) )
+            return BlitRTG32Left8;
     }
-    if ((src->Rmask == 0xff000000 && src->Gmask == 0xff0000 && src->Bmask == 0xff00) ||
-        (src->Rmask == 0xff00 && src->Gmask == 0xff0000 && src->Bmask == 0xff000000)) {
-        if (dst->Rmask == (src->Rmask >> 8) && dst->Gmask == (src->Gmask >> 8) &&
-            dst->Bmask == (src->Bmask >> 8)) return BlitRTG32Right8;
+    if ( (src->Rmask==0xff000000&&src->Gmask==0xff0000&&src->Bmask==0xff00) ||
+         (src->Rmask==0xff00&&src->Gmask==0xff0000&&src->Bmask==0xff000000) )
+    {
+        if ( dst->Rmask == (src->Rmask>>8) && dst->Gmask == (src->Gmask>>8) &&
+             dst->Bmask == (src->Bmask>>8) )
+            return BlitRTG32Right8;
     }
-    if (src->Rloss == 0 && src->Gloss == 0 && src->Bloss == 0 &&
-        dst->Rmask == SDL_Swap32(src->Rmask) &&
-        dst->Gmask == SDL_Swap32(src->Gmask) &&
-        dst->Bmask == SDL_Swap32(src->Bmask)) return BlitRTG32Swap;
+    if ( src->Rloss == 0 && src->Gloss == 0 && src->Bloss == 0 && dst->Rmask == SDL_Swap32( src->Rmask ) &&
+         dst->Gmask == SDL_Swap32( src->Gmask ) && dst->Bmask == SDL_Swap32( src->Bmask ) )
+        return BlitRTG32Swap;
     return NULL;
 }
 #endif
@@ -2075,7 +2095,7 @@ static void Blit4to4MaskAlpha(SDL_BlitInfo *info)
 		while ( height-- ) {
 			DUFFS_LOOP(
 			{
-				*dst = (*src & rgbmask) | mask;
+				*dst = (*src&rgbmask) | mask;
 				++dst;
 				++src;
 			},
@@ -2539,13 +2559,17 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 	}
 	
 	if(blit_index == 1) {
-#if defined(__mc68000__) && !defined(SDL_DISABLE_RTG_FAST_BLITS)
-            blitfun=RTG_Opaque32Blitter(srcfmt,dstfmt);
-            if(blitfun==BlitRTG32Left8)return BlitRTGKeyLeft8;
-            if(blitfun==BlitRTG32Right8)return BlitRTGKeyRight8;
-            if(blitfun==BlitRTG32Swap)return BlitRTGKeySwap;
-            if(srcfmt->BytesPerPixel==4&&dstfmt->BytesPerPixel==4&&!srcfmt->Amask&&!dstfmt->Amask&&
-               srcfmt->Rmask==dstfmt->Rmask&&srcfmt->Gmask==dstfmt->Gmask&&srcfmt->Bmask==dstfmt->Bmask)
+#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+            blitfun = RTG_Opaque32Blitter( srcfmt, dstfmt );
+            if ( blitfun == BlitRTG32Left8 )
+                return BlitRTGKeyLeft8;
+            if ( blitfun == BlitRTG32Right8 )
+                return BlitRTGKeyRight8;
+            if ( blitfun == BlitRTG32Swap )
+                return BlitRTGKeySwap;
+            if ( srcfmt->BytesPerPixel == 4 && dstfmt->BytesPerPixel == 4 && !srcfmt->Amask &&
+                 !dstfmt->Amask && srcfmt->Rmask == dstfmt->Rmask && srcfmt->Gmask == dstfmt->Gmask &&
+                 srcfmt->Bmask == dstfmt->Bmask )
                 return BlitRTGKeyCopy;
 #endif
 	    /* colorkey blit: Here we don't have too many options, mostly
@@ -2571,10 +2595,11 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 	    }
 	}
 
-#if defined(__mc68000__) && !defined(SDL_DISABLE_RTG_FAST_BLITS)
-	/* blit_index 1/2/3 have already returned via the original key/alpha paths. */
-	blitfun = RTG_Opaque32Blitter(srcfmt, dstfmt);
-	if (blitfun) return blitfun;
+#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+        /* blit_index 1/2/3 have already returned via the original key/alpha paths. */
+        blitfun = RTG_Opaque32Blitter( srcfmt, dstfmt );
+        if ( blitfun )
+            return blitfun;
 #endif
 	blitfun = NULL;
 	if ( dstfmt->BitsPerPixel == 8 ) {
@@ -2622,8 +2647,8 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 			if ( srcfmt->BytesPerPixel == 4 && dstfmt->BytesPerPixel == 4 &&
 			     srcfmt->Rmask == dstfmt->Rmask &&
 			     srcfmt->Gmask == dstfmt->Gmask &&
-			     srcfmt->Bmask == dstfmt->Bmask &&
-			     !(srcfmt->Amask && dstfmt->Amask) ) {
+			     srcfmt->Bmask == dstfmt->Bmask && !(srcfmt->Amask&&dstfmt->Amask) )
+                        {
 				blitfun = Blit4to4MaskAlpha;
 			} else if ( a_need == COPY_ALPHA ) {
 			    blitfun = BlitNtoNCopyAlpha;

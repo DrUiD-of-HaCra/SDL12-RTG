@@ -186,12 +186,14 @@ typedef struct SDL_SysWMinfo {
 /** The generic custom event structure */
 struct SDL_SysWMmsg {
 	SDL_version version;
+	/** Classic AmigaOS reports the IDCMP message class here. */
 	int data;
 };
 
 /** The generic custom window manager information structure */
 typedef struct SDL_SysWMinfo {
 	SDL_version version;
+	/** On classic AmigaOS this holds the borrowed Intuition Window pointer. */
 	int data;
 } SDL_SysWMinfo;
 

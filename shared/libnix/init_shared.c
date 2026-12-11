@@ -15,7 +15,7 @@ extern void exit(int);
 // Derived from public-domain AmigaPorts/libnix f014ad6547031a418bbf3f02113b350c8f99c352.
 // This port publishes its resident version and delays expunge until the final close.
 #define SDL_LIB_VERSION 1
-#define SDL_LIB_REVISION 1
+#define SDL_LIB_REVISION 3
 #define SDL_STRINGIFY_VALUE( x ) #x
 #define SDL_STRINGIFY( x ) SDL_STRINGIFY_VALUE( x )
 
@@ -379,7 +379,8 @@ extern long __data_size;
 const APTR __InitTab[4] = { (APTR) &__data_size, (APTR) &__FuncTable__[0], (APTR) NULL, (APTR) &__LibInit };
 
 static const char sdlVersionTag[] = "$VER: SDL12RTG.library "
-    SDL_STRINGIFY( SDL_LIB_VERSION ) "." SDL_STRINGIFY( SDL_LIB_REVISION ) " (8.12.2026)";
+    SDL_STRINGIFY( SDL_LIB_VERSION ) "." SDL_STRINGIFY( SDL_LIB_REVISION ) " (10.12.2026)\0"
+    "\x0b\xeb\xb0"; /* libnix dlopen named-export ABI marker after the ID string */
 
 // that's what the library loader is looking for: the rom tag with references to the remaining data.
 const struct Resident __RomTag = { RTC_MATCHWORD, (struct Resident*) &__RomTag, (struct Resident*) &__RomTag + 1,

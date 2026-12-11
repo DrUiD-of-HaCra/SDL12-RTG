@@ -2721,32 +2721,41 @@ static void BlitNtoNPixelAlpha(SDL_BlitInfo *info)
 
 /* Classic RTG RGBX output. Preserve SDL 1.2 generic alpha rounding exactly;
  * do not reinterpret alpha as a colour byte or truncate padded row strides. */
-#if defined(__mc68000__) && !defined(SDL_DISABLE_RTG_FAST_BLITS)
-#define RTG_ALPHA32(NAME, RGB, ALPHA, KEYED) \
-static void NAME(SDL_BlitInfo *info){ \
-    int x,y; Uint8 *srow=info->s_pixels,*drow=info->d_pixels; \
-    unsigned surfacealpha=info->src->alpha; Uint32 key=info->src->colorkey; \
-    for(y=0;y<info->d_height;y++){ \
-        const Uint32 *src=(const Uint32*)srow;Uint32 *dst=(Uint32*)drow; \
-        for(x=0;x<info->d_width;x++){ \
-            Uint32 p=src[x];unsigned a=(ALPHA); \
-            if(a&&(!(KEYED)||p!=key)){ \
-                Uint32 s=(RGB),d=dst[x]>>8; \
-                unsigned sr=(s>>16)&255,sg=(s>>8)&255,sb=s&255; \
-                unsigned dr=(d>>16)&255,dg=(d>>8)&255,db=d&255; \
-                ALPHA_BLEND(sr,sg,sb,a,dr,dg,db); \
-                dst[x]=((dr&255)<<24)|((dg&255)<<16)|((db&255)<<8); \
-            } \
-        } \
-        srow+=info->d_width*4+info->s_skip;drow+=info->d_width*4+info->d_skip; \
-    } \
-}
-RTG_ALPHA32(BlitRTGSurfaceXRGB,p,surfacealpha,0)
-RTG_ALPHA32(BlitRTGSurfaceRGBX,p>>8,surfacealpha,0)
-RTG_ALPHA32(BlitRTGSurfaceKeyXRGB,p,surfacealpha,1)
-RTG_ALPHA32(BlitRTGSurfaceKeyRGBX,p>>8,surfacealpha,1)
-RTG_ALPHA32(BlitRTGPixelARGB,p,p>>24,0)
-RTG_ALPHA32(BlitRTGPixelRGBA,p>>8,p&255,0)
+#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+#define RTG_ALPHA32( NAME, RGB, ALPHA, KEYED )                                                               \
+    static void NAME( SDL_BlitInfo *info )                                                                   \
+    {                                                                \
+        int x, y;                                                                                            \
+        Uint8 *srow = info->s_pixels, *drow = info->d_pixels;                                                \
+        unsigned surfacealpha = info->src->alpha;                                                            \
+        Uint32 key = info->src->colorkey;                                                                    \
+        for ( y = 0; y < info->d_height; y++ )                                                               \
+        {                                                             \
+            const Uint32 *src = (const Uint32 *)srow;                                                        \
+            Uint32 *dst = (Uint32 *)drow;                                                                    \
+            for ( x = 0; x < info->d_width; x++ )                                                            \
+            {                                                          \
+                Uint32 p = src[x];                                                                           \
+                unsigned a = ( ALPHA );                                                                      \
+                if ( a && ( !( KEYED ) || p != key ) )                                                       \
+                {                                                     \
+                    Uint32 s = ( RGB ), d = dst[x] >> 8;                                                     \
+                    unsigned sr = ( s >> 16 ) & 255, sg = ( s >> 8 ) & 255, sb = s & 255;                    \
+                    unsigned dr = ( d >> 16 ) & 255, dg = ( d >> 8 ) & 255, db = d & 255;                    \
+                    ALPHA_BLEND( sr, sg, sb, a, dr, dg, db );                                               \
+                    dst[x] = ( ( dr & 255 ) << 24 ) | ( ( dg & 255 ) << 16 ) | ( ( db & 255 ) << 8 );        \
+                }                                                                                            \
+            }                                                                                                \
+            srow += info->d_width * 4 + info->s_skip;                                                        \
+            drow += info->d_width * 4 + info->d_skip;                                                        \
+        }                                                                                                    \
+    }
+RTG_ALPHA32( BlitRTGSurfaceXRGB, p, surfacealpha, 0 )
+RTG_ALPHA32( BlitRTGSurfaceRGBX, p >> 8, surfacealpha, 0 )
+RTG_ALPHA32( BlitRTGSurfaceKeyXRGB, p, surfacealpha, 1 )
+RTG_ALPHA32( BlitRTGSurfaceKeyRGBX, p >> 8, surfacealpha, 1 )
+RTG_ALPHA32( BlitRTGPixelARGB, p, p >> 24, 0 )
+RTG_ALPHA32( BlitRTGPixelRGBA, p >> 8, p & 255, 0 )
 #undef RTG_ALPHA32
 #endif
 
@@ -2755,18 +2764,26 @@ SDL_loblit SDL_CalculateAlphaBlit(SDL_Surface *surface, int blit_index)
     SDL_PixelFormat *sf = surface->format;
     SDL_PixelFormat *df = surface->map->dst->format;
 
-#if defined(__mc68000__) && !defined(SDL_DISABLE_RTG_FAST_BLITS)
-    if(sf->BytesPerPixel==4&&df->BytesPerPixel==4&&df->Rmask==0xff000000&&
-       df->Gmask==0xff0000&&df->Bmask==0xff00&&!df->Amask){
-        int xrgb=sf->Rmask==0xff0000&&sf->Gmask==0xff00&&sf->Bmask==0xff;
-        int rgbx=sf->Rmask==0xff000000&&sf->Gmask==0xff0000&&sf->Bmask==0xff00;
-        if(!sf->Amask){
-            int keyed=(surface->flags&SDL_SRCCOLORKEY)!=0;
-            if(xrgb)return keyed?BlitRTGSurfaceKeyXRGB:BlitRTGSurfaceXRGB;
-            if(rgbx)return keyed?BlitRTGSurfaceKeyRGBX:BlitRTGSurfaceRGBX;
-        }else{
-            if(xrgb&&sf->Amask==0xff000000)return BlitRTGPixelARGB;
-            if(rgbx&&sf->Amask==0xff)return BlitRTGPixelRGBA;
+#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+    if ( sf->BytesPerPixel == 4 && df->BytesPerPixel == 4 && df->Rmask == 0xff000000 &&
+         df->Gmask == 0xff0000 && df->Bmask == 0xff00 && !df->Amask )
+    {
+        int xrgb = sf->Rmask == 0xff0000 && sf->Gmask == 0xff00 && sf->Bmask == 0xff;
+        int rgbx = sf->Rmask == 0xff000000 && sf->Gmask == 0xff0000 && sf->Bmask == 0xff00;
+        if ( !sf->Amask )
+        {
+            int keyed = (surface->flags&SDL_SRCCOLORKEY) != 0;
+            if ( xrgb )
+                return keyed ? BlitRTGSurfaceKeyXRGB : BlitRTGSurfaceXRGB;
+            if ( rgbx )
+                return keyed ? BlitRTGSurfaceKeyRGBX : BlitRTGSurfaceRGBX;
+        }
+        else
+        {
+            if ( xrgb && sf->Amask == 0xff000000 )
+                return BlitRTGPixelARGB;
+            if ( rgbx && sf->Amask == 0xff )
+                return BlitRTGPixelRGBA;
         }
     }
 #endif

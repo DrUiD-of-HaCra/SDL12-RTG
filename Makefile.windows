@@ -9,11 +9,15 @@ SHELL := C:/Ami/dev/git/usr/bin/sh.exe
 CPU := 68020
 GCCFLAGS := -I./include -I./include/SDL -O2 -fomit-frame-pointer -mcpu=$(CPU) -mhard-float -mcrt=nix20 -std=gnu99 -fcommon -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -DNOIXEMUL -D_HAVE_STDINT_H -DNO_AMIGADEBUG
 GOBJS := $(filter-out %.ao,$(GOBJS))
+GCCDEFINES += -DSDL_CLASSIC_RTG
+CLASSIC_API_OBJS := cpuinfo/SDL_cpuinfo.go file/SDL_loadso_amiga.go
+GOBJS += $(CLASSIC_API_OBJS)
+libSDL.a: $(CLASSIC_API_OBJS)
 
 # Keep resident-code objects separate from the ordinary SDK archive.
 SHAREDDIR := build/shared-$(CPU)
 .DELETE_ON_ERROR:
-SHAREDOBJ := $(patsubst %.go,$(SHAREDDIR)/%.o,$(filter %.go,$(GOBJS)))
+SHAREDOBJ := $(patsubst %.go,$(SHAREDDIR)/%.o,$(filter-out stdlib/SDL_iconv_string.go,$(filter %.go,$(GOBJS))))
 $(SHAREDDIR)/%.o: %.c
 	mkdir -p "$(@D)"
 	$(CC) $(GCCFLAGS) $(GCCDEFINES) -resident -DSDL_RTG_SHARED -MMD -MP -c $< -o $@
@@ -40,10 +44,16 @@ $(SHAREDDIR)/rwops-import.o: file/SDL_rwops.c
 
 -include $(SHAREDDIR)/rwops-import.d
 
+$(SHAREDDIR)/iconv-string-import.o: stdlib/SDL_iconv_string.c
+	mkdir -p "$(@D)"
+	$(CC) $(GCCFLAGS) -MMD -MP -c $< -o $@
+
+-include $(SHAREDDIR)/iconv-string-import.d
+
 # FILE handles, function pointers and the RWops allocator belong to the client.
-$(SHAREDDIR)/libSDL12RTG.a: $(SHAREDDIR)/SDL12RTG.a $(SHAREDDIR)/error-import.o $(SHAREDDIR)/rwops-import.o
+$(SHAREDDIR)/libSDL12RTG.a: $(SHAREDDIR)/SDL12RTG.a $(SHAREDDIR)/error-import.o $(SHAREDDIR)/rwops-import.o $(SHAREDDIR)/iconv-string-import.o
 	cp "$<" "$@"
-	$(AR) rcs "$@" $(SHAREDDIR)/error-import.o $(SHAREDDIR)/rwops-import.o
+	$(AR) rcs "$@" $(filter %.o,$^)
 
 $(SHAREDDIR)/init_shared.o: shared/libnix/init_shared.c
 	mkdir -p "$(@D)"

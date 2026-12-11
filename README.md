@@ -1,3 +1,11 @@
+## SDL12-RTG for classic AmigaOS
+
+Build and run the [small AmigaShell examples](examples/README.md) to try the cursor, Workbench icon, keyboard events and gamma ramp on an RTG screen.
+
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [shared release instructions](release/1.2.14-shared-r2/README.txt) for installation on an Amiga.
+
+**Performance warning for r2.** True-color software gamma is experimental. Keep gamma at 1.0 in production games. A custom ramp adds CPU work to every screen update, even when set only once. [Release notes and measured cost](release/r2-notes.txt)
+
 Disclaimer
 ==========
 

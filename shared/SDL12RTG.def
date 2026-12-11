@@ -170,3 +170,16 @@
 .safe _SDL_strrev,1
 .safe _SDL_strtoul,3
 .safe _SDL_strtoull,3
+.safe _SDL_iconv_open,2
+.safe _SDL_iconv,5
+.safe _SDL_iconv_close,1
+.safe _SDL_HasRDTSC,0
+.safe _SDL_HasMMXExt,0
+.safe _SDL_Has3DNow,0
+.safe _SDL_Has3DNowExt,0
+.safe _SDL_HasSSE,0
+.safe _SDL_HasSSE2,0
+.safe _SDL_HasAltiVec,0
+.safe _SDL_LoadObject,1
+.safe _SDL_LoadFunction,2
+.safe _SDL_UnloadObject,1

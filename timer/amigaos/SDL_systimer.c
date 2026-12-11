@@ -166,7 +166,9 @@ LONG time_delay(struct timeval *tv, LONG unit) {
 struct timerequest *TimerIO_2;
 struct MsgPort *TimerMP_2;
 
-static void gettimerbase(void) {
+// Acquire the timer device base.
+static void gettimerbase( void )
+{
 	long error;
 	atexit(SDL_Quit);
 	if ( TimerMP_2 = CreateMsgPort()) {

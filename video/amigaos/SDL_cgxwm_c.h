@@ -39,13 +39,23 @@ SDL_Surface *icon, Uint8
 
 extern int CGX_IconifyWindow(_THIS);
 
-extern SDL_GrabMode CGX_GrabInputNoLock(_THIS,
-SDL_GrabMode mode
-);
+// Detach the Workbench window without discarding the SDL framebuffer.
+void CGX_SuspendWindow( _THIS );
 
-extern SDL_GrabMode CGX_GrabInput(_THIS,
-SDL_GrabMode mode
-);
+// Reconnect a Workbench window to its original framebuffer.
+int CGX_ResumeWindow( _THIS );
+
+// Restore the window before a mode change or after an icon double click.
+int CGX_RestoreIcon( _THIS );
+
+// Collect AppIcon notifications from Workbench.
+void CGX_PumpIcon( _THIS );
+
+// Dispose of Workbench icon resources on video shutdown.
+void CGX_QuitIcon( _THIS );
+
+// Change pointer confinement for the current CGX window.
+extern SDL_GrabMode CGX_GrabInput( _THIS, SDL_GrabMode mode );
 
 extern int CGX_GetWMInfo(_THIS,
 SDL_SysWMinfo *info

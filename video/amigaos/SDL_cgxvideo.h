@@ -148,6 +148,9 @@ struct SDL_PrivateVideoData {
 	UWORD dbpos;       /* current screen position (vertical, scrolled) */
 	UWORD dbheight;        /* height of double buffer (half of total screen height) */
 	struct BitMap dbitmap; /* custom bitmap for double buffering */
+	struct CGX_Grab *grab;
+	int gamma_active;
+	int icon_left, icon_top;
 };
 
 /* Old variable names */

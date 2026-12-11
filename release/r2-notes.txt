@@ -1,0 +1,23 @@
+SDL12-RTG 1.2.14 r2 and SDL12RTG.library 1.3
+===========================================
+
+The static and shared builds support custom cursors, pointer warping and
+confinement, Workbench AppIcons, iconification and window restoration.
+SDL_GetWMInfo exposes the Intuition window. SDL_SYSWMEVENT reports
+forwarded IDCMP classes. Keyboard Unicode follows the system keymap.
+The port also provides SDL_iconv, CPU feature queries and named libnix
+module loading. Both packages include five runnable examples with source.
+
+WARNING: Experimental software gamma
+------------------------------------
+Keep gamma at its default value of 1.0 in production games and other
+real-time applications. Use a custom true-color gamma ramp only for testing.
+With a non-neutral ramp, the CPU corrects every updated pixel every time
+SDL presents it. Setting the ramp once still incurs this cost on later frames.
+The default ramp uses the normal RTG presentation path.
+
+On WinUAE (68060, JIT enabled), a full 640x480 SDL_UpdateRect on a 32-bit
+Workbench RTG screen took 0.42 ms with the default ramp and 35.5 ms with
+a custom ramp on a 32-bit SDL software surface. On a 16-bit SDL software
+surface the same update went from 80.0 ms to 113.5 ms. These are median
+presentation times over five runs and exclude the game's drawing time.

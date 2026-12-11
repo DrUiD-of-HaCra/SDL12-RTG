@@ -179,7 +179,9 @@ struct Window * SDL_AmigaWindowAddr(void);
 struct IBox;
 /* Initial alternate position and outer size for resizable RTG windows.
  * The box is copied. Pass NULL to restore Intuition's default. */
-void SDL_AmigaSetWindowZoomBox(const struct IBox *box);
+
+// Set the Intuition window rectangle used for zooming.
+void SDL_AmigaSetWindowZoomBox( const struct IBox *box );
 #ifdef __cplusplus
 }
 #endif
