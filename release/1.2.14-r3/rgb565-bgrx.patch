@@ -1,0 +1,183 @@
+--- a/tests/sdl-tests.c
++++ b/tests/sdl-tests.c
+@@ -739,6 +739,49 @@
+     return ok;
+ }
+ 
++// Check every RGB565 value and the untouched BGRX border around an offset blit.
++static int rgb565_bgrx( void )
++{
++    SDL_Surface *src = SDL_CreateRGBSurface( 0, 259, 256, 16, 0xf800, 0x07e0, 0x001f, 0 );
++    SDL_Surface *dst = SDL_CreateRGBSurface( 0, 261, 256, 32, 0xff00, 0xff0000, 0xff000000, 0 );
++    SDL_Rect from = { 1, 0, 256, 256 }, to = { 3, 0, 0, 0 };
++    int x, y, ok = 0;
++    if ( src && dst )
++    {
++        SDL_FillRect( dst, NULL, 0x12345678 );
++        for ( y = 0; y < 256; ++y )
++        {
++            Uint16 *row = (Uint16 *)((Uint8 *)src->pixels + y * src->pitch);
++            for ( x = 0; x < 256; ++x )
++            {
++                row[x + 1] = y * 256 + x;
++            }
++        }
++        ok = SDL_BlitSurface( src, &from, dst, &to ) == 0;
++        for ( y = 0; ok && y < 256; ++y )
++        {
++            for ( x = 0; x < dst->w; ++x )
++            {
++                Uint32 expected = 0x12345678;
++                if ( x >= 3 && x < 259 )
++                {
++                    unsigned p = y * 256 + x - 3;
++                    expected = SDL_MapRGB( dst->format, (p >> 11) * 8, ((p >> 5) & 63) * 4, (p & 31) * 8 );
++                }
++                if ( get32( dst, x, y ) != expected )
++                {
++                    ok = 0;
++                    break;
++                }
++            }
++        }
++    }
++    SDL_FreeSurface( dst );
++    SDL_FreeSurface( src );
++    printf( "%s RGB565 to BGRX: 65536 colours and offset rows\n", ok ? "PASS" : "FAIL" );
++    return ok;
++}
++
+ // Run the native SDL regression checks.
+ static int correctness( void )
+ {
+@@ -753,7 +796,7 @@
+                             return 0;
+     puts( "PASS format matrix, clipping, empty rectangles, pitches, guards, colorkey" );
+     if ( !alpha_copy( ) || !alpha_blend( ) || !overlapping_copy( ) || !swap_tail( ) || !alpha_matrix( ) ||
+-         !native_window_events( ) || !mixer_cases( ) || !window_flags( ) || !indexed_flip( ) )
++         !native_window_events( ) || !mixer_cases( ) || !window_flags( ) || !indexed_flip( ) || !rgb565_bgrx( ) )
+         return 0;
+     printf( "PASS %u regression cases\n", checks );
+     return 1;
+--- a/video/SDL_blit_N.c
++++ b/video/SDL_blit_N.c
+@@ -2414,6 +2414,31 @@
+ 	/* Default for 8-bit RGB source, an invalid combination */
+ 	{ 0,0,0, 0, 0,0,0, 0, NULL, NULL },
+ };
++
++#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
++
++// Expand RGB565 into native BGRX with the zero-filled low bits of BlitNtoN.
++static void Blit_RGB565_BGRX( SDL_BlitInfo *info )
++{
++    const Uint8 *srcrow = info->s_pixels;
++    Uint8 *dstrow = info->d_pixels;
++    int y;
++    for ( y = 0; y < info->d_height; ++y )
++    {
++        const Uint16 *src = (const Uint16 *)srcrow;
++        Uint32 *dst = (Uint32 *)dstrow;
++        int x;
++        for ( x = 0; x < info->d_width; ++x )
++        {
++            Uint32 pixel = src[x];
++            dst[x] = ((pixel & 0x001f) << 27) | ((pixel & 0x07e0) << 13) | (pixel & 0xf800);
++        }
++        srcrow += info->d_width * 2 + info->s_skip;
++        dstrow += info->d_width * 4 + info->d_skip;
++    }
++}
++#endif
++
+ static const struct blit_table normal_blit_2[] = {
+ #if SDL_HERMES_BLITTERS
+     { 0x0000F800,0x000007E0,0x0000001F, 2, 0x0000001F,0x000007E0,0x0000F800,
+@@ -2437,6 +2462,10 @@
+       0, NULL, Blit_RGB565_RGBA8888, SET_ALPHA },
+     { 0x0000F800,0x000007E0,0x0000001F, 4, 0x0000FF00,0x00FF0000,0xFF000000,
+       0, NULL, Blit_RGB565_BGRA8888, SET_ALPHA },
++#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
++    { 0xf800, 0x07e0, 0x001f, 4, 0x0000ff00, 0x00ff0000, 0xff000000,
++      0, NULL, Blit_RGB565_BGRX, NO_ALPHA },
++#endif
+ 
+     /* Default for 16-bit RGB source, used if no other blitter matches */
+     { 0,0,0, 0, 0,0,0, 0, NULL, BlitNtoN, 0 }
+--- a/tests/classic-api.c
++++ b/tests/classic-api.c
+@@ -185,6 +185,47 @@
+         }
+     }
+     printf( "PASS BGRX masks and %d displayed RGB pixels\n", screen->w * screen->h );
++    return 1;
++}
++
++// Check full and odd-width partial uploads to a byte-swapped Picasso96 screen.
++static int check_rgb565_fullscreen( struct Library *CyberGfxBase )
++{
++    SDL_Surface *s = SDL_SetVideoMode( 320, 256, 16, SDL_SWSURFACE | SDL_FULLSCREEN );
++    struct Window *win = s ? SDL_AmigaWindowAddr( ) : NULL;
++    if ( !win || !(s->flags & SDL_FULLSCREEN) ||
++         GetCyberMapAttr( win->RPort->BitMap, CYBRMATTR_PIXFMT ) != PIXFMT_RGB16PC )
++    {
++        puts( "SKIP native RGB16PC fullscreen unavailable" );
++        return 1;
++    }
++    if ( s->format->Rmask != 0xf800 || s->format->Gmask != 0x07e0 || s->format->Bmask != 0x001f ||
++         SDL_FillRect( s, NULL, 0xf800 ) < 0 || SDL_Flip( s ) < 0 ||
++         SDL_FillRect( s, NULL, 0x001f ) < 0 )
++    {
++        return 0;
++    }
++    SDL_UpdateRect( s, 9, 17, 127, 59 );
++    for ( int y = 0; y < s->h; ++y )
++    {
++        Uint8 row[320 * 3];
++        if ( s->w != 320 || ReadPixelArray( row, 0, 0, sizeof( row ), win->RPort,
++                                              0, y, s->w, 1, RECTFMT_RGB ) != s->w )
++        {
++            return 0;
++        }
++        for ( int x = 0; x < s->w; ++x )
++        {
++            int blue = x >= 9 && x < 136 && y >= 17 && y < 76;
++            if ( (row[3*x] >> 3) != (blue ? 0 : 31) || (row[3*x+1] >> 2) ||
++                 (row[3*x+2] >> 3) != (blue ? 31 : 0) )
++            {
++                printf( "FAIL RGB16PC partial upload at %d,%d\n", x, y );
++                return 0;
++            }
++        }
++    }
++    puts( "PASS RGB16PC fullscreen flip and partial upload, 81920 pixels" );
+     return 1;
+ }
+ 
+@@ -392,6 +433,7 @@
+             int gamma16 = restored && check_gamma( CyberGfxBase, s, (struct Window *)info.data );
+             puts( gamma16 ? "PASS gamma 16-bit client" : "FAIL gamma 16-bit client" );
+             ok &= events && gamma && hidden && clicked && restored && gamma16;
++            ok &= check_rgb565_fullscreen( CyberGfxBase );
+         }
+         SDL_Quit( );
+     }
+--- a/video/amigaos/SDL_cgxvideo.c
++++ b/video/amigaos/SDL_cgxvideo.c
+@@ -1052,6 +1052,16 @@
+ 		if ( !SDL_Window)
+ 			return -1;
+ 	}
++    // Let Picasso96 transfer CPU-order RGB565 to a byte-swapped fullscreen bitmap.
++    if ( (flags & SDL_FULLSCREEN) && !(flags & (SDL_HWSURFACE | SDL_DOUBLEBUF | SDL_OPENGL)) &&
++         this->hidden->picasso96 && screen->format->BitsPerPixel == 16 &&
++         screen->format->Rmask == 0xf800 && screen->format->Gmask == 0x07e0 &&
++         screen->format->Bmask == 0x001f && !screen->format->Amask &&
++         p96GetBitMapAttr( SDL_Window->RPort->BitMap, P96BMA_ISP96 ) &&
++         p96GetBitMapAttr( SDL_Window->RPort->BitMap, P96BMA_RGBFORMAT ) == RGBFB_R5G6B5PC )
++    {
++        this->hidden->native_rgb_format = RGBFB_R5G6B5;
++    }
+ 	this->hidden->swap_bytes = 0;
+ 	if ((flags & SDL_OPENGL) == 0 ) {
+ 		switch ( GetCyberMapAttr(SDL_Window->RPort->BitMap, CYBRMATTR_PIXFMT)) {

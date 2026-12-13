@@ -1,0 +1,77 @@
+{
+  "environment": "WinUAE 68060, JIT 16384 KiB; host wall time; 640x480 RAM surfaces",
+  "target": "68020 + FPU; GCC16; O2; nix20",
+  "correctness_cases": 1910,
+  "checksums_match": true,
+  "measurements": [
+    {
+      "test": "XRGB-to-RGBX",
+      "baseline_ms": 104.266196,
+      "fork_ms": 5.534148,
+      "speedup": 18.840514565204977,
+      "checksum": "2996857797"
+    },
+    {
+      "test": "RGBX-to-XRGB",
+      "baseline_ms": 94.21931,
+      "fork_ms": 1.582562,
+      "speedup": 59.53593603283789,
+      "checksum": "1865394117"
+    },
+    {
+      "test": "XRGB-to-BGRX",
+      "baseline_ms": 96.478751,
+      "fork_ms": 1.643321,
+      "speedup": 58.70961972736915,
+      "checksum": "477071813"
+    },
+    {
+      "test": "RGBX-to-XBGR",
+      "baseline_ms": 90.439666,
+      "fork_ms": 1.460808,
+      "speedup": 61.9107137967481,
+      "checksum": "407941061"
+    },
+    {
+      "test": "XRGB-copy",
+      "baseline_ms": 0.716432,
+      "fork_ms": 0.802042,
+      "speedup": 0.8932599539674979,
+      "checksum": "2594660037"
+    },
+    {
+      "test": "32-to-565",
+      "baseline_ms": 0.492032,
+      "fork_ms": 0.488725,
+      "speedup": 1.006766586526165,
+      "checksum": "3200656669"
+    },
+    {
+      "test": "colorkey-32",
+      "baseline_ms": 98.741293,
+      "fork_ms": 5.3602,
+      "speedup": 18.421195664340882,
+      "checksum": "2996857797"
+    },
+    {
+      "test": "per-pixel-alpha",
+      "baseline_ms": 158.036348,
+      "fork_ms": 24.300293,
+      "speedup": 6.503474999252067,
+      "checksum": "2056708877"
+    },
+    {
+      "test": "surface-alpha",
+      "baseline_ms": 161.966546,
+      "fork_ms": 18.806013,
+      "speedup": 8.612487186943877,
+      "checksum": "4033923397"
+    }
+  ],
+  "sha256": {
+    "build\\baseline\\libSDL.a": "37a52b5787bc161f2e7bf95f242520bb6b00e6b358758e3abbae1e2025bca370",
+    "libSDL.a": "4bd9d12f25f7e473207f3fc288d4ea8224f6efe7ac6ea960797116ef8011245c",
+    "tests\\bin\\SDLTests-baseline": "cbc251fdcdaf0d80747e0125f589bcbdca9f6381d814d9a2adb337c4c151e9dc",
+    "tests\\bin\\SDLTests-fork": "d3577443e136977d2bb8eb2d4bc6334480c7ddff2c65ef1a04afea9bf5836cce"
+  }
+}

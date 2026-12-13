@@ -1,6 +1,7 @@
 /* SDL12-RTG public-API regression and microbenchmark harness.
  * LGPL-2.1-or-later, like the library. Runs on classic Amiga 68k. */
 #include <SDL/SDL.h>
+#include "../video/SDL_blit.h"
 #include <exec/types.h>
 #include <devices/timer.h>
 #include <devices/inputevent.h>
@@ -8,6 +9,7 @@
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/cybergraphics.h>
+#include <proto/Picasso96.h>
 #include <cybergraphx/cybergraphics.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +22,11 @@ extern void bcopy_swap2( void *, void *, int );
 // Return the Intuition window associated with the SDL display.
 extern struct Window *SDL_AmigaWindowAddr( void );
 extern int skipframe;
+struct Library *P96Base;
+extern struct SDL_VideoDevice *current_video;
+
+// Repaint the backing surface outside Intuition's damage-region clip.
+extern void CGX_RefreshDisplay( struct SDL_VideoDevice *device );
 
 // Mix U8 samples at the requested volume.
 extern void SDL_MixAudio_m68k_U8( char *, char *, long, long, char * );
@@ -462,6 +469,21 @@ static int native_window_events( void )
     const int positions[3][2] = { { 0, 0 }, { 19, 23 }, { 319, 255 } };
     if ( !w || !reply )
         return 0;
+    SDL_Surface *screen = SDL_GetVideoSurface( );
+    P96Base = OpenLibrary( "Picasso96API.library", 2 );
+    int nativeBGRA = P96Base && p96GetBitMapAttr( w->WScreen->RastPort.BitMap, P96BMA_ISP96 ) &&
+                     p96GetBitMapAttr( w->WScreen->RastPort.BitMap, P96BMA_RGBFORMAT ) == RGBFB_B8G8R8A8;
+    if ( P96Base )
+    {
+        CloseLibrary( P96Base );
+        P96Base = NULL;
+    }
+    if ( nativeBGRA && (screen->format->Rmask != 0xff00 || screen->format->Gmask != 0xff0000 ||
+                        screen->format->Bmask != 0xff000000) )
+    {
+        puts( "FAIL native BGRA channel masks" );
+        return 0;
+    }
     while ( SDL_PollEvent( &event ) )
     {
     }
@@ -518,6 +540,25 @@ static int native_window_events( void )
             return 0;
         }
         checks++;
+        if ( nativeBGRA )
+        {
+            SDL_FillRect( screen, NULL, 0 );
+            SDL_UpdateRect( screen, 0, 0, 0, 0 );
+            SDL_FillRect( screen, NULL, SDL_MapRGB( screen->format, 0xe7, 0x45, 0x26 ) );
+            SDL_UpdateRect( screen, 23, 19, 3, 2 );
+            if ( (ReadRGBPixel( w->RPort, 25, 20 )&0xffffff) != 0xe74526 ||
+                 (ReadRGBPixel( w->RPort, 22, 20 )&0xffffff) != 0 )
+            {
+                puts( "FAIL native BGRA partial update" );
+                return 0;
+            }
+            CGX_RefreshDisplay( current_video );
+            if ( (ReadRGBPixel( w->RPort, 22, 20 )&0xffffff) != 0xe74526 )
+            {
+                puts( "FAIL native BGRA repaint" );
+                return 0;
+            }
+        }
         msg.Class = IDCMP_REFRESHWINDOW;
         PutMsg( w->UserPort, (struct Message *)&msg );
         seen = 0;
@@ -640,8 +681,105 @@ static int window_flags( void )
         }
         checks++;
     }
-    puts( "PASS SDL/native resizable flags and fixed-window client geometry" );
+    SDL_SetVideoMode( 320, 256, 32, SDL_HWSURFACE );
+    SDL_Surface *software = SDL_SetVideoMode( 320, 256, 32, SDL_SWSURFACE );
+    if ( !software || !software->pixels || (software->flags&(SDL_HWSURFACE|SDL_DOUBLEBUF)) )
+    {
+        puts( "FAIL software window after a hardware mode request" );
+        return 0;
+    }
+    SDL_FillRect( software, NULL, SDL_MapRGB( software->format, 0x80, 0x40, 0x20 ) );
+    SDL_UpdateRect( software, 0, 0, 0, 0 );
+    puts( "PASS SDL/native resizable flags, client geometry and software mode restoration" );
     return 1;
+}
+
+static SDL_blit palette_blit;
+static int palette_expansions;
+
+// Count full-frame palette expansions while delegating to the selected blitter.
+static int count_palette_blit( SDL_Surface *src, SDL_Rect *area, SDL_Surface *dst, SDL_Rect *target )
+{
+    if ( area->w == src->w && area->h == src->h && dst->format->BitsPerPixel == 32 )
+    {
+        ++palette_expansions;
+    }
+    return palette_blit( src, area, dst, target );
+}
+
+// Check that presenting an indexed shadow expands it exactly once per frame.
+static int indexed_flip( void )
+{
+    SDL_Surface *screen = SDL_SetVideoMode( 320, 200, 8, SDL_SWSURFACE );
+    if ( !screen || screen->format->BitsPerPixel != 8 )
+    {
+        return 0;
+    }
+    if ( SDL_GetVideoInfo( )->vfmt->BitsPerPixel != 32 )
+    {
+        puts( "SKIP indexed flip requires a 32-bit video surface" );
+        return 1;
+    }
+    SDL_UpdateRect( screen, 0, 0, 0, 0 );
+    palette_blit = screen->map->sw_blit;
+    if ( !palette_blit )
+    {
+        return 0;
+    }
+    screen->map->sw_blit = count_palette_blit;
+    palette_expansions = 0;
+    int result = SDL_Flip( screen );
+    int flips = palette_expansions;
+    palette_expansions = 0;
+    SDL_UpdateRect( screen, 0, 0, 0, 0 );
+    screen->map->sw_blit = palette_blit;
+    int ok = result == 0 && flips == 1 && palette_expansions == 1;
+    printf( "%s 320x200 palette expansions: Flip=%d UpdateRect=%d\n",
+            ok ? "PASS" : "FAIL", flips, palette_expansions );
+    return ok;
+}
+
+// Check every RGB565 value and the untouched BGRX border around an offset blit.
+static int rgb565_bgrx( void )
+{
+    SDL_Surface *src = SDL_CreateRGBSurface( 0, 259, 256, 16, 0xf800, 0x07e0, 0x001f, 0 );
+    SDL_Surface *dst = SDL_CreateRGBSurface( 0, 261, 256, 32, 0xff00, 0xff0000, 0xff000000, 0 );
+    SDL_Rect from = { 1, 0, 256, 256 }, to = { 3, 0, 0, 0 };
+    int x, y, ok = 0;
+    if ( src && dst )
+    {
+        SDL_FillRect( dst, NULL, 0x12345678 );
+        for ( y = 0; y < 256; ++y )
+        {
+            Uint16 *row = (Uint16 *)((Uint8 *)src->pixels + y * src->pitch);
+            for ( x = 0; x < 256; ++x )
+            {
+                row[x + 1] = y * 256 + x;
+            }
+        }
+        ok = SDL_BlitSurface( src, &from, dst, &to ) == 0;
+        for ( y = 0; ok && y < 256; ++y )
+        {
+            for ( x = 0; x < dst->w; ++x )
+            {
+                Uint32 expected = 0x12345678;
+                if ( x >= 3 && x < 259 )
+                {
+                    unsigned p = y * 256 + x - 3;
+                    expected = SDL_MapRGB( dst->format, (p >> 11) * 8, ((p >> 5) & 63) * 4, (p & 31) * 8 );
+                }
+                if ( get32( dst, x, y ) != expected )
+                {
+                    ok = 0;
+                    break;
+                }
+            }
+        }
+    }
+    SDL_FreeSurface( dst );
+    SDL_FreeSurface( src );
+    printf( "%s RGB565 to BGRX: 65536 colours and offset rows\n", ok ? "PASS" : "FAIL" );
+    return ok;
 }
 
 // Run the native SDL regression checks.
@@ -658,7 +796,7 @@ static int correctness( void )
                             return 0;
     puts( "PASS format matrix, clipping, empty rectangles, pitches, guards, colorkey" );
     if ( !alpha_copy( ) || !alpha_blend( ) || !overlapping_copy( ) || !swap_tail( ) || !alpha_matrix( ) ||
-         !native_window_events( ) || !mixer_cases( ) || !window_flags( ) )
+         !native_window_events( ) || !mixer_cases( ) || !window_flags( ) || !indexed_flip( ) || !rgb565_bgrx( ) )
         return 0;
     printf( "PASS %u regression cases\n", checks );
     return 1;

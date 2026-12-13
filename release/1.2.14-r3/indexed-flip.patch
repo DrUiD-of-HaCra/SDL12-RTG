@@ -1,0 +1,91 @@
+--- a/video/SDL_video.c
++++ b/video/SDL_video.c
+@@ -1056,14 +1056,14 @@
+ 			pal->colors = saved_colors;
+ 		}
+ 
+-		/* Fall through to video surface update */
+-		//screen = SDL_VideoSurface;
++		/* Present the converted pixels or flip their hardware buffer. */
++		screen = SDL_VideoSurface;
+ 	}
+ 	if ((screen->flags & SDL_DOUBLEBUF) == SDL_DOUBLEBUF ) {
+ 		SDL_VideoDevice *this = current_video;
+ 		return (video->FlipHWSurface(this, SDL_VideoSurface));
+ 	} else {
+-		SDL_UpdateRect(screen, 0, 0, 0, 0);           // only here it is blit
++		SDL_UpdateRect( screen, 0, 0, 0, 0 );
+ 	}
+ 	return (0);
+ }
+--- a/tests/sdl-tests.c
++++ b/tests/sdl-tests.c
+@@ -1,6 +1,7 @@
+ /* SDL12-RTG public-API regression and microbenchmark harness.
+  * LGPL-2.1-or-later, like the library. Runs on classic Amiga 68k. */
+ #include <SDL/SDL.h>
++#include "../video/SDL_blit.h"
+ #include <exec/types.h>
+ #include <devices/timer.h>
+ #include <devices/inputevent.h>
+@@ -693,6 +694,51 @@
+     return 1;
+ }
+ 
++static SDL_blit palette_blit;
++static int palette_expansions;
++
++// Count full-frame palette expansions while delegating to the selected blitter.
++static int count_palette_blit( SDL_Surface *src, SDL_Rect *area, SDL_Surface *dst, SDL_Rect *target )
++{
++    if ( area->w == src->w && area->h == src->h && dst->format->BitsPerPixel == 32 )
++    {
++        ++palette_expansions;
++    }
++    return palette_blit( src, area, dst, target );
++}
++
++// Check that presenting an indexed shadow expands it exactly once per frame.
++static int indexed_flip( void )
++{
++    SDL_Surface *screen = SDL_SetVideoMode( 320, 200, 8, SDL_SWSURFACE );
++    if ( !screen || screen->format->BitsPerPixel != 8 )
++    {
++        return 0;
++    }
++    if ( SDL_GetVideoInfo( )->vfmt->BitsPerPixel != 32 )
++    {
++        puts( "SKIP indexed flip requires a 32-bit video surface" );
++        return 1;
++    }
++    SDL_UpdateRect( screen, 0, 0, 0, 0 );
++    palette_blit = screen->map->sw_blit;
++    if ( !palette_blit )
++    {
++        return 0;
++    }
++    screen->map->sw_blit = count_palette_blit;
++    palette_expansions = 0;
++    int result = SDL_Flip( screen );
++    int flips = palette_expansions;
++    palette_expansions = 0;
++    SDL_UpdateRect( screen, 0, 0, 0, 0 );
++    screen->map->sw_blit = palette_blit;
++    int ok = result == 0 && flips == 1 && palette_expansions == 1;
++    printf( "%s 320x200 palette expansions: Flip=%d UpdateRect=%d\n",
++            ok ? "PASS" : "FAIL", flips, palette_expansions );
++    return ok;
++}
++
+ // Run the native SDL regression checks.
+ static int correctness( void )
+ {
+@@ -707,7 +753,7 @@
+                             return 0;
+     puts( "PASS format matrix, clipping, empty rectangles, pitches, guards, colorkey" );
+     if ( !alpha_copy( ) || !alpha_blend( ) || !overlapping_copy( ) || !swap_tail( ) || !alpha_matrix( ) ||
+-         !native_window_events( ) || !mixer_cases( ) || !window_flags( ) )
++         !native_window_events( ) || !mixer_cases( ) || !window_flags( ) || !indexed_flip( ) )
+         return 0;
+     printf( "PASS %u regression cases\n", checks );
+     return 1;

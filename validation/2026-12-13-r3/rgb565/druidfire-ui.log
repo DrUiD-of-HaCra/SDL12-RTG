@@ -1,0 +1,4 @@
+PASS rotozoomer 8 fullscreen=0 OK Renderer INT; visibility NONE; cull NONE; CPU raster directly on SDL software surface + RTG; fps includes polling; render/present separate
+PASS rotozoomer 16 fullscreen=0 OK Renderer INT; visibility NONE; cull NONE; CPU raster directly on SDL software surface + RTG; fps includes polling; render/present separate
+PASS rotozoomer 8 fullscreen=1 OK Renderer INT; visibility NONE; cull NONE; CPU raster directly on SDL software surface + RTG; fps includes polling; render/present separate
+PASS rotozoomer 16 fullscreen=1 OK Renderer INT; visibility NONE; cull NONE; CPU raster directly on SDL software surface + RTG; fps includes polling; render/present separate

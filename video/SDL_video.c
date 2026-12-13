@@ -1056,14 +1056,14 @@ int SDL_Flip(SDL_Surface *screen) {
 			pal->colors = saved_colors;
 		}
 
-		/* Fall through to video surface update */
-		//screen = SDL_VideoSurface;
+		/* Present the converted pixels or flip their hardware buffer. */
+		screen = SDL_VideoSurface;
 	}
 	if ((screen->flags & SDL_DOUBLEBUF) == SDL_DOUBLEBUF ) {
 		SDL_VideoDevice *this = current_video;
 		return (video->FlipHWSurface(this, SDL_VideoSurface));
 	} else {
-		SDL_UpdateRect(screen, 0, 0, 0, 0);           // only here it is blit
+		SDL_UpdateRect( screen, 0, 0, 0, 0 );
 	}
 	return (0);
 }

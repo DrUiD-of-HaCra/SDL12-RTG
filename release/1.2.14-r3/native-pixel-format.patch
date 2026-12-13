@@ -1,0 +1,418 @@
+diff --git a/shared/libnix/init_shared.c b/shared/libnix/init_shared.c
+index 0eca904..7b38c6d 100644
+--- a/shared/libnix/init_shared.c
++++ b/shared/libnix/init_shared.c
+@@ -15,7 +15,7 @@ extern void exit(int);
+ // Derived from public-domain AmigaPorts/libnix f014ad6547031a418bbf3f02113b350c8f99c352.
+ // This port publishes its resident version and delays expunge until the final close.
+ #define SDL_LIB_VERSION 1
+-#define SDL_LIB_REVISION 3
++#define SDL_LIB_REVISION 4
+ #define SDL_STRINGIFY_VALUE( x ) #x
+ #define SDL_STRINGIFY( x ) SDL_STRINGIFY_VALUE( x )
+ 
+@@ -379,7 +379,7 @@ extern long __data_size;
+ const APTR __InitTab[4] = { (APTR) &__data_size, (APTR) &__FuncTable__[0], (APTR) NULL, (APTR) &__LibInit };
+ 
+ static const char sdlVersionTag[] = "$VER: SDL12RTG.library "
+-    SDL_STRINGIFY( SDL_LIB_VERSION ) "." SDL_STRINGIFY( SDL_LIB_REVISION ) " (10.12.2026)\0"
++    SDL_STRINGIFY( SDL_LIB_VERSION ) "." SDL_STRINGIFY( SDL_LIB_REVISION ) " (13-Dec-26)\0"
+     "\x0b\xeb\xb0"; /* libnix dlopen named-export ABI marker after the ID string */
+ 
+ // that's what the library loader is looking for: the rom tag with references to the remaining data.
+diff --git a/tests/classic-api.c b/tests/classic-api.c
+index e38c33f..3e40776 100644
+--- a/tests/classic-api.c
++++ b/tests/classic-api.c
+@@ -8,6 +8,7 @@
+ #include <proto/keymap.h>
+ #include <proto/intuition.h>
+ #include <proto/cybergraphics.h>
++#include <proto/Picasso96.h>
+ #include <stdio.h>
+ #include <string.h>
+ 
+@@ -132,6 +133,61 @@ static int check_events( struct Window *window )
+     return ok;
+ }
+ 
++// Check the native software surface masks and every displayed pixel on a BGRA Workbench.
++static int check_bgra_frame( struct Library *CyberGfxBase, SDL_Surface *screen, struct Window *window )
++{
++    struct Library *P96Base = OpenLibrary( "Picasso96API.library", 2 );
++    struct BitMap *bitmap = window->WScreen->RastPort.BitMap;
++    int bgra = P96Base && p96GetBitMapAttr( bitmap, P96BMA_ISP96 ) &&
++               p96GetBitMapAttr( bitmap, P96BMA_RGBFORMAT ) == RGBFB_B8G8R8A8;
++    if ( P96Base )
++    {
++        CloseLibrary( P96Base );
++    }
++    if ( !bgra )
++    {
++        puts( "SKIP native BGRX test requires a BGRA Workbench" );
++        return 1;
++    }
++
++    SDL_PixelFormat *format = screen->format;
++    if ( format->BytesPerPixel != 4 || format->Rmask != 0xff00 || format->Gmask != 0xff0000 ||
++         format->Bmask != 0xff000000 || format->Amask != 0 || SDL_LockSurface( screen ) < 0 )
++    {
++        return 0;
++    }
++    for ( int y = 0; y < screen->h; ++y )
++    {
++        Uint32 *row = (Uint32 *)( (Uint8 *)screen->pixels + y * screen->pitch );
++        for ( int x = 0; x < screen->w; ++x )
++        {
++            row[x] = SDL_MapRGB( format, x, y, x + y + 71 );
++        }
++    }
++    SDL_UnlockSurface( screen );
++    SDL_UpdateRect( screen, 0, 0, 0, 0 );
++    for ( int y = 0; y < screen->h; ++y )
++    {
++        Uint8 row[320 * 3];
++        if ( screen->w != 320 || ReadPixelArray( row, 0, 0, sizeof( row ), window->RPort,
++                                                 0, y, screen->w, 1, RECTFMT_RGB ) != screen->w )
++        {
++            return 0;
++        }
++        for ( int x = 0; x < screen->w; ++x )
++        {
++            if ( row[3*x] != (Uint8)x || row[3*x+1] != (Uint8)y ||
++                 row[3*x+2] != (Uint8)(x+y+71) )
++            {
++                printf( "FAIL displayed RGB at %d,%d\n", x, y );
++                return 0;
++            }
++        }
++    }
++    printf( "PASS BGRX masks and %d displayed RGB pixels\n", screen->w * screen->h );
++    return 1;
++}
++
+ // Verify a changed gamma ramp on the displayed raster and its identity restoration.
+ static int check_gamma( struct Library *CyberGfxBase, SDL_Surface *screen, struct Window *window )
+ {
+@@ -290,7 +346,7 @@ int main( int argc, char **argv )
+     int ok = 0;
+     if ( CyberGfxBase && SDL_Init( SDL_INIT_VIDEO ) == 0 )
+     {
+-        SDL_Surface *s = SDL_SetVideoMode( 160, 120, 32, SDL_SWSURFACE );
++        SDL_Surface *s = SDL_SetVideoMode( 320, 256, 32, SDL_SWSURFACE );
+         SDL_SysWMinfo info;
+         SDL_VERSION( &info.version );
+         if ( s && SDL_GetWMInfo( &info ) && (struct Window *)info.data == SDL_AmigaWindowAddr( ) )
+@@ -302,6 +358,7 @@ int main( int argc, char **argv )
+             puts( events ? "PASS IDCMP and Unicode" : "FAIL IDCMP or Unicode" );
+             int gamma = check_gamma( CyberGfxBase, s, w );
+             puts( gamma ? "PASS gamma RPort" : "FAIL gamma RPort" );
++            ok &= check_bgra_frame( CyberGfxBase, s, w );
+             struct Screen *desktop = w->WScreen;
+             SDL_Surface *icon = SDL_CreateRGBSurface( 0, 17, 7, 32, 0xff0000, 0xff00, 0xff, 0 );
+             if ( icon )
+diff --git a/tests/sdl-tests.c b/tests/sdl-tests.c
+index e4bb0ea..3f95feb 100644
+--- a/tests/sdl-tests.c
++++ b/tests/sdl-tests.c
+@@ -8,6 +8,7 @@
+ #include <proto/exec.h>
+ #include <proto/intuition.h>
+ #include <proto/cybergraphics.h>
++#include <proto/Picasso96.h>
+ #include <cybergraphx/cybergraphics.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -20,6 +21,11 @@ extern void bcopy_swap2( void *, void *, int );
+ // Return the Intuition window associated with the SDL display.
+ extern struct Window *SDL_AmigaWindowAddr( void );
+ extern int skipframe;
++struct Library *P96Base;
++extern struct SDL_VideoDevice *current_video;
++
++// Repaint the backing surface outside Intuition's damage-region clip.
++extern void CGX_RefreshDisplay( struct SDL_VideoDevice *device );
+ 
+ // Mix U8 samples at the requested volume.
+ extern void SDL_MixAudio_m68k_U8( char *, char *, long, long, char * );
+@@ -462,6 +468,21 @@ static int native_window_events( void )
+     const int positions[3][2] = { { 0, 0 }, { 19, 23 }, { 319, 255 } };
+     if ( !w || !reply )
+         return 0;
++    SDL_Surface *screen = SDL_GetVideoSurface( );
++    P96Base = OpenLibrary( "Picasso96API.library", 2 );
++    int nativeBGRA = P96Base && p96GetBitMapAttr( w->WScreen->RastPort.BitMap, P96BMA_ISP96 ) &&
++                     p96GetBitMapAttr( w->WScreen->RastPort.BitMap, P96BMA_RGBFORMAT ) == RGBFB_B8G8R8A8;
++    if ( P96Base )
++    {
++        CloseLibrary( P96Base );
++        P96Base = NULL;
++    }
++    if ( nativeBGRA && (screen->format->Rmask != 0xff00 || screen->format->Gmask != 0xff0000 ||
++                        screen->format->Bmask != 0xff000000) )
++    {
++        puts( "FAIL native BGRA channel masks" );
++        return 0;
++    }
+     while ( SDL_PollEvent( &event ) )
+     {
+     }
+@@ -518,6 +539,25 @@ static int native_window_events( void )
+             return 0;
+         }
+         checks++;
++        if ( nativeBGRA )
++        {
++            SDL_FillRect( screen, NULL, 0 );
++            SDL_UpdateRect( screen, 0, 0, 0, 0 );
++            SDL_FillRect( screen, NULL, SDL_MapRGB( screen->format, 0xe7, 0x45, 0x26 ) );
++            SDL_UpdateRect( screen, 23, 19, 3, 2 );
++            if ( (ReadRGBPixel( w->RPort, 25, 20 )&0xffffff) != 0xe74526 ||
++                 (ReadRGBPixel( w->RPort, 22, 20 )&0xffffff) != 0 )
++            {
++                puts( "FAIL native BGRA partial update" );
++                return 0;
++            }
++            CGX_RefreshDisplay( current_video );
++            if ( (ReadRGBPixel( w->RPort, 22, 20 )&0xffffff) != 0xe74526 )
++            {
++                puts( "FAIL native BGRA repaint" );
++                return 0;
++            }
++        }
+         msg.Class = IDCMP_REFRESHWINDOW;
+         PutMsg( w->UserPort, (struct Message *)&msg );
+         seen = 0;
+@@ -640,7 +680,16 @@ static int window_flags( void )
+         }
+         checks++;
+     }
+-    puts( "PASS SDL/native resizable flags and fixed-window client geometry" );
++    SDL_SetVideoMode( 320, 256, 32, SDL_HWSURFACE );
++    SDL_Surface *software = SDL_SetVideoMode( 320, 256, 32, SDL_SWSURFACE );
++    if ( !software || !software->pixels || (software->flags&(SDL_HWSURFACE|SDL_DOUBLEBUF)) )
++    {
++        puts( "FAIL software window after a hardware mode request" );
++        return 0;
++    }
++    SDL_FillRect( software, NULL, SDL_MapRGB( software->format, 0x80, 0x40, 0x20 ) );
++    SDL_UpdateRect( software, 0, 0, 0, 0 );
++    puts( "PASS SDL/native resizable flags, client geometry and software mode restoration" );
+     return 1;
+ }
+ 
+diff --git a/video/amigaos/SDL_cgximage.c b/video/amigaos/SDL_cgximage.c
+index b5d5a07..f2ec849 100644
+--- a/video/amigaos/SDL_cgximage.c
++++ b/video/amigaos/SDL_cgximage.c
+@@ -37,6 +37,8 @@ static char rcsid =
+ #include "SDL_error.h"
+ #include "SDL_endian.h"
+ #include "SDL_cgximage_c.h"
++#define PICASSO96API_BASE_NAME (this->hidden->picasso96)
++#include <proto/Picasso96.h>
+ 
+ #ifdef HAVE_KSTAT
+ #include <kstat.h>
+@@ -625,7 +627,38 @@ static void present_gamma( _THIS, int count, SDL_Rect *rects )
+     }
+ }
+ 
+-static void CGX_NormalUpdate(_THIS, int numrects, SDL_Rect *rects) {
++// Present native software pixels through the window layer, respecting its clipping.
++static void present_native( _THIS, int count, const SDL_Rect *rects )
++{
++    SDL_Surface *screen = this->screen;
++    struct RenderInfo source = { screen->pixels, screen->pitch, 0, this->hidden->native_rgb_format };
++    for ( int i = 0; i < count; ++i )
++    {
++        const SDL_Rect *r = &rects[i];
++        if ( !r->w || !r->h )
++        {
++            continue;
++        }
++        if ( screen->pitch <= 32767 )
++        {
++            p96WritePixelArray( &source, r->x, r->y, SDL_RastPort, r->x, r->y, r->w, r->h );
++        }
++        else
++        {
++            // Picasso96 uses a signed 16-bit stride. Submit wide surfaces one row at a time.
++            source.BytesPerRow = 0;
++            for ( int y = r->y; y < r->y + r->h; ++y )
++            {
++                source.Memory = (Uint8 *)screen->pixels + y * screen->pitch;
++                p96WritePixelArray( &source, r->x, 0, SDL_RastPort, r->x, y, r->w, 1 );
++            }
++        }
++    }
++}
++
++// Update the requested rectangles of the display.
++static void CGX_NormalUpdate( _THIS, int numrects, SDL_Rect *rects )
++{
+ 	int i, format, customroutine = 0;
+ 	unsigned char *bm_address;
+ 	Uint32 destpitch;
+@@ -643,6 +676,11 @@ static void CGX_NormalUpdate(_THIS, int numrects, SDL_Rect *rects) {
+     {
+         present_gamma( this, numrects, rects );
+         return;
++    }
++    if ( this->hidden->native_rgb_format )
++    {
++        present_native( this, numrects, rects );
++        return;
+     }
+ 	if ( this->screen->flags & SDL_HWSURFACE ) {
+ 		if ( this->screen->hwdata->lock ) // if there is a lock(only sdl_benchmark i see do this) we need release the look before call bltbitmaprastport
+@@ -1027,6 +1065,12 @@ void CGX_RefreshDisplay(_THIS) {
+ 	if ( !SDL_Ximage) {
+ 		return;
+ 	}
++    if ( this->hidden->native_rgb_format )
++    {
++        SDL_Rect area = { 0, 0, this->screen->w, this->screen->h };
++        present_native( this, 1, &area );
++        return;
++    }
+ 	if ( this->screen->flags & SDL_HWSURFACE ) {
+ 		if ( this->screen->hwdata->lock ) {
+ 			UnLockBitMap(this->screen->hwdata->lock);
+diff --git a/video/amigaos/SDL_cgxvideo.c b/video/amigaos/SDL_cgxvideo.c
+index 42118d4..22b6e33 100644
+--- a/video/amigaos/SDL_cgxvideo.c
++++ b/video/amigaos/SDL_cgxvideo.c
+@@ -58,6 +58,8 @@ static char rcsid =
+ #include "SDL_amigaevents_c.h"
+ #include "SDL_cgxmodes_c.h"
+ #include "SDL_cgximage_c.h"
++#define PICASSO96API_BASE_NAME (this->hidden->picasso96)
++#include <proto/Picasso96.h>
+ #include "SDL_cgxyuv_c.h"
+ 
+ #ifdef APOLLO_BLIT
+@@ -694,6 +696,7 @@ static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
+ 	this->info.video_mem = 8000; // Not always true but almost any Amiga card has this memory!
+ 
+ 	this->hidden->same_format = 0;
++    this->hidden->picasso96 = OpenLibrary( "Picasso96API.library", 2 );
+ 	SDL_RastPort = &SDL_Display->RastPort;
+ 	/* We're done! */
+ 	D(bug("End of CGX_VideoInit\n"));
+@@ -852,8 +855,38 @@ int CGX_ResumeWindow( _THIS )
+     return 1;
+ }
+ 
+-int CGX_CreateWindow(_THIS, SDL_Surface *screen,
+-					 int w, int h, int bpp, Uint32 flags) {
++// Look up the RGB masks of the actual four-byte Picasso96 bitmap.
++static ULONG native_screen_masks( _THIS, struct BitMap *bitmap, Uint32 masks[3] )
++{
++    static const struct
++    {
++        RGBFTYPE format;
++        Uint8 red, green, blue;
++    } layouts[] = {
++        { RGBFB_A8R8G8B8, 16, 8, 0 }, { RGBFB_A8B8G8R8, 0, 8, 16 },
++        { RGBFB_R8G8B8A8, 24, 16, 8 }, { RGBFB_B8G8R8A8, 8, 16, 24 }
++    };
++    if ( !this->hidden->picasso96 || !p96GetBitMapAttr( bitmap, P96BMA_ISP96 ) )
++    {
++        return RGBFB_NONE;
++    }
++    ULONG format = p96GetBitMapAttr( bitmap, P96BMA_RGBFORMAT );
++    for ( unsigned i = 0; i < SDL_arraysize( layouts ); ++i )
++    {
++        if ( layouts[i].format == format )
++        {
++            masks[0] = 255UL << layouts[i].red;
++            masks[1] = 255UL << layouts[i].green;
++            masks[2] = 255UL << layouts[i].blue;
++            return format;
++        }
++    }
++    return RGBFB_NONE;
++}
++
++// Create the Intuition window and its SDL pixel format.
++int CGX_CreateWindow( _THIS, SDL_Surface *screen, int w, int h, int bpp, Uint32 flags )
++{
+ #if 0
+ 	int i, depth;
+ 	Uint32 vis;
+@@ -897,7 +930,11 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
+ 
+ 			}
+ 		}
+-		if ( flags & SDL_HWSURFACE )screen->flags |= SDL_HWSURFACE;
++        screen->flags = (screen->flags&~SDL_HWSURFACE) | (flags&SDL_HWSURFACE);
++        if ( !(flags&SDL_DOUBLEBUF) )
++        {
++            screen->flags &= ~SDL_DOUBLEBUF;
++        }
+ 
+ 
+ 		D(bug("BEFORE screen allocation: bpp:%ld (real:%ld)\n", bpp, this->hidden->depth));
+@@ -907,9 +944,24 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
+  */
+ 
+ 
+-		if ( !SDL_ReallocFormat(screen, bpp,
+-								MakeBitMask(this, 0, form, &bpp, screen), MakeBitMask(this, 1, form, &bpp, screen), MakeBitMask(this, 2, form, &bpp, screen), 0))
+-			return -1;
++        Uint32 masks[3];
++        this->hidden->native_rgb_format = RGBFB_NONE;
++        if ( bpp == 32 && !(flags&(SDL_HWSURFACE|SDL_OPENGL|SDL_DOUBLEBUF)) )
++        {
++            struct Screen *target = SDL_Window ? SDL_Window->WScreen : SDL_Display;
++            this->hidden->native_rgb_format = native_screen_masks( this, target->RastPort.BitMap, masks );
++        }
++        if ( !this->hidden->native_rgb_format )
++        {
++            for ( int channel = 0; channel < 3; ++channel )
++            {
++                masks[channel] = MakeBitMask( this, channel, form, &bpp, screen );
++            }
++        }
++        if ( !SDL_ReallocFormat( screen, bpp, masks[0], masks[1], masks[2], 0 ) )
++        {
++            return -1;
++        }
+ 
+ 		D(bug("AFTER screen allocation: bpp:%ld (real:%ld)\n", bpp, this->hidden->depth));
+ 
+@@ -1137,7 +1189,7 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
+ 
+ 	if ((flags & SDL_FULLSCREEN) || (current && current->flags & SDL_FULLSCREEN && !(flags & SDL_FULLSCREEN)))
+ 		needcreate = 1;
+-    if ( current && ((current->flags^flags)&(SDL_RESIZABLE|SDL_NOFRAME)) )
++    if ( current && ((current->flags^flags)&(SDL_RESIZABLE|SDL_NOFRAME|SDL_HWSURFACE|SDL_DOUBLEBUF)) )
+             needcreate = 1;
+ 
+ // Check if we need to close an already existing videomode...
+@@ -1659,6 +1711,11 @@ static void CGX_VideoQuit(_THIS) {
+ 	}
+ 
+ 	D(bug("Closing libraries...\n"));
++    if ( this->hidden->picasso96 )
++    {
++        CloseLibrary( this->hidden->picasso96 );
++        this->hidden->picasso96 = NULL;
++    }
+ 
+ 	if ( CyberGfxBase ) {
+ 		CloseLibrary(CyberGfxBase);
+diff --git a/video/amigaos/SDL_cgxvideo.h b/video/amigaos/SDL_cgxvideo.h
+index c7ec946..e747910 100644
+--- a/video/amigaos/SDL_cgxvideo.h
++++ b/video/amigaos/SDL_cgxvideo.h
+@@ -151,6 +151,8 @@ struct SDL_PrivateVideoData {
+ 	struct CGX_Grab *grab;
+ 	int gamma_active;
+ 	int icon_left, icon_top;
++	struct Library *picasso96;
++	ULONG native_rgb_format;
+ };
+ 
+ /* Old variable names */

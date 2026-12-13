@@ -2,7 +2,31 @@
 
 Build and run the [small AmigaShell examples](examples/README.md) to try the cursor, Workbench icon, keyboard events and gamma ramp on an RTG screen.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [shared release instructions](release/1.2.14-shared-r2/README.txt) for installation on an Amiga.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [shared release instructions](release/1.2.14-shared-r3/README.txt) for installation on an Amiga.
+
+[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r3](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r3) · [Shared r3](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r3)
+
+### Changes in r3
+
+Tests with applications and games revealed several display issues.
+This release fixes them in SDL.
+
+- Correct 32-bit colours. SDL now reports the channel order used by the
+  Picasso96 bitmap, so applications using SDL_MapRGB or the surface
+  masks display red and blue correctly on a BGRA Workbench.
+- Faster 32-bit updates. At the default gamma, full frames, partial
+  updates and window repaints avoid an extra red/blue conversion.
+- Faster 8-bit and 16-bit presentation on a 32-bit Workbench. When SDL
+  converts a software surface for display, SDL_Flip now converts each
+  frame once. This saves a second pass over every pixel.
+- Faster 16-bit windows. A dedicated RGB565 to BGRX conversion reduces
+  CPU work and preserves all 65,536 colours.
+- Faster 16-bit fullscreen transfers. On RGB16PC screens, Picasso96
+  handles byte order while transferring RGB565 software surfaces.
+
+Both library builds passed 320x256 display tests in 8, 16 and 32 bits
+per pixel, in windows and fullscreen. All pixels matched after SDL_Flip
+and SDL_UpdateRect on an emulated 68060 with JIT disabled.
 
 **Performance warning for r2.** True-color software gamma is experimental. Keep gamma at 1.0 in production games. A custom ramp adds CPU work to every screen update, even when set only once. [Release notes and measured cost](release/r2-notes.txt)
 

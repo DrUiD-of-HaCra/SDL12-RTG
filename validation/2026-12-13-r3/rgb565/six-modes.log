@@ -1,0 +1,13 @@
+WinUAE 68060/FPU ~100 MHz, JIT off, 320x256 software surfaces, r3 ZIP and LHA. Alternating red/blue rows inverted between presentations. Full RTG readback each time.
+six-shared-16-0.log PASS bits=16 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+six-shared-16-1.log PASS bits=16 full=1 fmt=7 Flip+UpdateRect pixels=163840 errors=0
+six-shared-32-0.log PASS bits=32 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+six-shared-32-1.log PASS bits=32 full=1 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+six-shared-8-0.log PASS bits=8 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+six-shared-8-1.log PASS bits=8 full=1 fmt=0 Flip+UpdateRect pixels=163840 errors=0
+six-static-16-0.log PASS bits=16 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+six-static-16-1.log PASS bits=16 full=1 fmt=7 Flip+UpdateRect pixels=163840 errors=0
+six-static-32-0.log PASS bits=32 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+six-static-32-1.log PASS bits=32 full=1 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+six-static-8-0.log PASS bits=8 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+six-static-8-1.log PASS bits=8 full=1 fmt=0 Flip+UpdateRect pixels=163840 errors=0

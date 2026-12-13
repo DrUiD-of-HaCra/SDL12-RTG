@@ -58,6 +58,8 @@ static char rcsid =
 #include "SDL_amigaevents_c.h"
 #include "SDL_cgxmodes_c.h"
 #include "SDL_cgximage_c.h"
+#define PICASSO96API_BASE_NAME (this->hidden->picasso96)
+#include <proto/Picasso96.h>
 #include "SDL_cgxyuv_c.h"
 
 #ifdef APOLLO_BLIT
@@ -694,6 +696,7 @@ static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
 	this->info.video_mem = 8000; // Not always true but almost any Amiga card has this memory!
 
 	this->hidden->same_format = 0;
+    this->hidden->picasso96 = OpenLibrary( "Picasso96API.library", 2 );
 	SDL_RastPort = &SDL_Display->RastPort;
 	/* We're done! */
 	D(bug("End of CGX_VideoInit\n"));
@@ -852,8 +855,38 @@ int CGX_ResumeWindow( _THIS )
     return 1;
 }
 
-int CGX_CreateWindow(_THIS, SDL_Surface *screen,
-					 int w, int h, int bpp, Uint32 flags) {
+// Look up the RGB masks of the actual four-byte Picasso96 bitmap.
+static ULONG native_screen_masks( _THIS, struct BitMap *bitmap, Uint32 masks[3] )
+{
+    static const struct
+    {
+        RGBFTYPE format;
+        Uint8 red, green, blue;
+    } layouts[] = {
+        { RGBFB_A8R8G8B8, 16, 8, 0 }, { RGBFB_A8B8G8R8, 0, 8, 16 },
+        { RGBFB_R8G8B8A8, 24, 16, 8 }, { RGBFB_B8G8R8A8, 8, 16, 24 }
+    };
+    if ( !this->hidden->picasso96 || !p96GetBitMapAttr( bitmap, P96BMA_ISP96 ) )
+    {
+        return RGBFB_NONE;
+    }
+    ULONG format = p96GetBitMapAttr( bitmap, P96BMA_RGBFORMAT );
+    for ( unsigned i = 0; i < SDL_arraysize( layouts ); ++i )
+    {
+        if ( layouts[i].format == format )
+        {
+            masks[0] = 255UL << layouts[i].red;
+            masks[1] = 255UL << layouts[i].green;
+            masks[2] = 255UL << layouts[i].blue;
+            return format;
+        }
+    }
+    return RGBFB_NONE;
+}
+
+// Create the Intuition window and its SDL pixel format.
+int CGX_CreateWindow( _THIS, SDL_Surface *screen, int w, int h, int bpp, Uint32 flags )
+{
 #if 0
 	int i, depth;
 	Uint32 vis;
@@ -897,7 +930,11 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
 
 			}
 		}
-		if ( flags & SDL_HWSURFACE )screen->flags |= SDL_HWSURFACE;
+        screen->flags = (screen->flags&~SDL_HWSURFACE) | (flags&SDL_HWSURFACE);
+        if ( !(flags&SDL_DOUBLEBUF) )
+        {
+            screen->flags &= ~SDL_DOUBLEBUF;
+        }
 
 
 		D(bug("BEFORE screen allocation: bpp:%ld (real:%ld)\n", bpp, this->hidden->depth));
@@ -907,9 +944,24 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
  */
 
 
-		if ( !SDL_ReallocFormat(screen, bpp,
-								MakeBitMask(this, 0, form, &bpp, screen), MakeBitMask(this, 1, form, &bpp, screen), MakeBitMask(this, 2, form, &bpp, screen), 0))
-			return -1;
+        Uint32 masks[3];
+        this->hidden->native_rgb_format = RGBFB_NONE;
+        if ( bpp == 32 && !(flags&(SDL_HWSURFACE|SDL_OPENGL|SDL_DOUBLEBUF)) )
+        {
+            struct Screen *target = SDL_Window ? SDL_Window->WScreen : SDL_Display;
+            this->hidden->native_rgb_format = native_screen_masks( this, target->RastPort.BitMap, masks );
+        }
+        if ( !this->hidden->native_rgb_format )
+        {
+            for ( int channel = 0; channel < 3; ++channel )
+            {
+                masks[channel] = MakeBitMask( this, channel, form, &bpp, screen );
+            }
+        }
+        if ( !SDL_ReallocFormat( screen, bpp, masks[0], masks[1], masks[2], 0 ) )
+        {
+            return -1;
+        }
 
 		D(bug("AFTER screen allocation: bpp:%ld (real:%ld)\n", bpp, this->hidden->depth));
 
@@ -1000,6 +1052,16 @@ int CGX_CreateWindow(_THIS, SDL_Surface *screen,
 		if ( !SDL_Window)
 			return -1;
 	}
+    // Let Picasso96 transfer CPU-order RGB565 to a byte-swapped fullscreen bitmap.
+    if ( (flags & SDL_FULLSCREEN) && !(flags & (SDL_HWSURFACE | SDL_DOUBLEBUF | SDL_OPENGL)) &&
+         this->hidden->picasso96 && screen->format->BitsPerPixel == 16 &&
+         screen->format->Rmask == 0xf800 && screen->format->Gmask == 0x07e0 &&
+         screen->format->Bmask == 0x001f && !screen->format->Amask &&
+         p96GetBitMapAttr( SDL_Window->RPort->BitMap, P96BMA_ISP96 ) &&
+         p96GetBitMapAttr( SDL_Window->RPort->BitMap, P96BMA_RGBFORMAT ) == RGBFB_R5G6B5PC )
+    {
+        this->hidden->native_rgb_format = RGBFB_R5G6B5;
+    }
 	this->hidden->swap_bytes = 0;
 	if ((flags & SDL_OPENGL) == 0 ) {
 		switch ( GetCyberMapAttr(SDL_Window->RPort->BitMap, CYBRMATTR_PIXFMT)) {
@@ -1137,7 +1199,7 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 
 	if ((flags & SDL_FULLSCREEN) || (current && current->flags & SDL_FULLSCREEN && !(flags & SDL_FULLSCREEN)))
 		needcreate = 1;
-    if ( current && ((current->flags^flags)&(SDL_RESIZABLE|SDL_NOFRAME)) )
+    if ( current && ((current->flags^flags)&(SDL_RESIZABLE|SDL_NOFRAME|SDL_HWSURFACE|SDL_DOUBLEBUF)) )
             needcreate = 1;
 
 // Check if we need to close an already existing videomode...
@@ -1659,6 +1721,11 @@ static void CGX_VideoQuit(_THIS) {
 	}
 
 	D(bug("Closing libraries...\n"));
+    if ( this->hidden->picasso96 )
+    {
+        CloseLibrary( this->hidden->picasso96 );
+        this->hidden->picasso96 = NULL;
+    }
 
 	if ( CyberGfxBase ) {
 		CloseLibrary(CyberGfxBase);

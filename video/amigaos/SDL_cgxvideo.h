@@ -151,6 +151,8 @@ struct SDL_PrivateVideoData {
 	struct CGX_Grab *grab;
 	int gamma_active;
 	int icon_left, icon_top;
+	struct Library *picasso96;
+	ULONG native_rgb_format;
 };
 
 /* Old variable names */

@@ -1,0 +1,2 @@
+bits=16 selected P96 source=10 target=4 flags=80000000
+16 bpp: SDL 0.186 ms; native 0.178 ms; mismatches across three readbacks 0

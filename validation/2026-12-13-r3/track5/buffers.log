@@ -1,0 +1,6 @@
+Requesting two actual screen buffers from CGX
+frame=0 bitmap=0x4015e0e4 RGB=dc300c expected=dc300c swaps=1
+frame=1 bitmap=0x401569cc RGB=133eed expected=133eed swaps=2
+frame=2 bitmap=0x4015e0e4 RGB=dc300c expected=dc300c swaps=3
+frame=3 bitmap=0x401569cc RGB=133eed expected=133eed swaps=4
+PASS CGX double buffering

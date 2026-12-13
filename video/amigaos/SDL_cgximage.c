@@ -37,6 +37,8 @@ static char rcsid =
 #include "SDL_error.h"
 #include "SDL_endian.h"
 #include "SDL_cgximage_c.h"
+#define PICASSO96API_BASE_NAME (this->hidden->picasso96)
+#include <proto/Picasso96.h>
 
 #ifdef HAVE_KSTAT
 #include <kstat.h>
@@ -625,7 +627,38 @@ static void present_gamma( _THIS, int count, SDL_Rect *rects )
     }
 }
 
-static void CGX_NormalUpdate(_THIS, int numrects, SDL_Rect *rects) {
+// Present native software pixels through the window layer, respecting its clipping.
+static void present_native( _THIS, int count, const SDL_Rect *rects )
+{
+    SDL_Surface *screen = this->screen;
+    struct RenderInfo source = { screen->pixels, screen->pitch, 0, this->hidden->native_rgb_format };
+    for ( int i = 0; i < count; ++i )
+    {
+        const SDL_Rect *r = &rects[i];
+        if ( !r->w || !r->h )
+        {
+            continue;
+        }
+        if ( screen->pitch <= 32767 )
+        {
+            p96WritePixelArray( &source, r->x, r->y, SDL_RastPort, r->x, r->y, r->w, r->h );
+        }
+        else
+        {
+            // Picasso96 uses a signed 16-bit stride. Submit wide surfaces one row at a time.
+            source.BytesPerRow = 0;
+            for ( int y = r->y; y < r->y + r->h; ++y )
+            {
+                source.Memory = (Uint8 *)screen->pixels + y * screen->pitch;
+                p96WritePixelArray( &source, r->x, 0, SDL_RastPort, r->x, y, r->w, 1 );
+            }
+        }
+    }
+}
+
+// Update the requested rectangles of the display.
+static void CGX_NormalUpdate( _THIS, int numrects, SDL_Rect *rects )
+{
 	int i, format, customroutine = 0;
 	unsigned char *bm_address;
 	Uint32 destpitch;
@@ -642,6 +675,11 @@ static void CGX_NormalUpdate(_THIS, int numrects, SDL_Rect *rects) {
          !(this->screen->flags & (SDL_OPENGL | SDL_DOUBLEBUF)) )
     {
         present_gamma( this, numrects, rects );
+        return;
+    }
+    if ( this->hidden->native_rgb_format )
+    {
+        present_native( this, numrects, rects );
         return;
     }
 	if ( this->screen->flags & SDL_HWSURFACE ) {
@@ -1027,6 +1065,12 @@ void CGX_RefreshDisplay(_THIS) {
 	if ( !SDL_Ximage) {
 		return;
 	}
+    if ( this->hidden->native_rgb_format )
+    {
+        SDL_Rect area = { 0, 0, this->screen->w, this->screen->h };
+        present_native( this, 1, &area );
+        return;
+    }
 	if ( this->screen->flags & SDL_HWSURFACE ) {
 		if ( this->screen->hwdata->lock ) {
 			UnLockBitMap(this->screen->hwdata->lock);

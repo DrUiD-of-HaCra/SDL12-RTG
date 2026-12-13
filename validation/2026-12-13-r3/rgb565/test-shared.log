@@ -1,0 +1,2 @@
+PASS RGB565 to BGRX: 65536 colours and offset rows
+PASS 320x200 palette expansions: Flip=1 UpdateRect=1

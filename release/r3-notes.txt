@@ -1,0 +1,37 @@
+SDL12-RTG 1.2.14 r3 and SDL12RTG.library 1.4
+===========================================
+
+Development blog
+https://druid-of-hacra.github.io/sdl12-rtg/
+
+Changes in r3
+-------------
+
+Tests with applications and games revealed several display issues.
+This release fixes them in SDL.
+
+- Correct 32-bit colours. SDL now reports the channel order used by the
+  Picasso96 bitmap, so applications using SDL_MapRGB or the surface
+  masks display red and blue correctly on a BGRA Workbench.
+- Faster 32-bit updates. At the default gamma, full frames, partial
+  updates and window repaints avoid an extra red/blue conversion.
+- Faster 8-bit and 16-bit presentation on a 32-bit Workbench. When SDL
+  converts a software surface for display, SDL_Flip now converts each
+  frame once. This saves a second pass over every pixel.
+- Faster 16-bit windows. A dedicated RGB565 to BGRX conversion reduces
+  CPU work and preserves all 65,536 colours.
+- Faster 16-bit fullscreen transfers. On RGB16PC screens, Picasso96
+  handles byte order while transferring RGB565 software surfaces.
+
+Both library builds passed 320x256 display tests in 8, 16 and 32 bits
+per pixel, in windows and fullscreen. All pixels matched after SDL_Flip
+and SDL_UpdateRect on an emulated 68060 with JIT disabled.
+
+The public SDL ABI remains compatible. Relink statically linked clients
+with libSDL.a. For existing shared clients, install SDL12RTG.library 1.4
+in LIBS: and restart the client.
+
+Experimental software gamma
+---------------------------
+Keep gamma at 1.0 for the native upload path. With a custom true-color
+ramp, the CPU corrects each updated pixel on every presentation.

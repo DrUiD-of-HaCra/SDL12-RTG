@@ -8,6 +8,7 @@
 #include <proto/keymap.h>
 #include <proto/intuition.h>
 #include <proto/cybergraphics.h>
+#include <proto/Picasso96.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -130,6 +131,102 @@ static int check_events( struct Window *window )
     }
     DeleteMsgPort( port );
     return ok;
+}
+
+// Check the native software surface masks and every displayed pixel on a BGRA Workbench.
+static int check_bgra_frame( struct Library *CyberGfxBase, SDL_Surface *screen, struct Window *window )
+{
+    struct Library *P96Base = OpenLibrary( "Picasso96API.library", 2 );
+    struct BitMap *bitmap = window->WScreen->RastPort.BitMap;
+    int bgra = P96Base && p96GetBitMapAttr( bitmap, P96BMA_ISP96 ) &&
+               p96GetBitMapAttr( bitmap, P96BMA_RGBFORMAT ) == RGBFB_B8G8R8A8;
+    if ( P96Base )
+    {
+        CloseLibrary( P96Base );
+    }
+    if ( !bgra )
+    {
+        puts( "SKIP native BGRX test requires a BGRA Workbench" );
+        return 1;
+    }
+
+    SDL_PixelFormat *format = screen->format;
+    if ( format->BytesPerPixel != 4 || format->Rmask != 0xff00 || format->Gmask != 0xff0000 ||
+         format->Bmask != 0xff000000 || format->Amask != 0 || SDL_LockSurface( screen ) < 0 )
+    {
+        return 0;
+    }
+    for ( int y = 0; y < screen->h; ++y )
+    {
+        Uint32 *row = (Uint32 *)( (Uint8 *)screen->pixels + y * screen->pitch );
+        for ( int x = 0; x < screen->w; ++x )
+        {
+            row[x] = SDL_MapRGB( format, x, y, x + y + 71 );
+        }
+    }
+    SDL_UnlockSurface( screen );
+    SDL_UpdateRect( screen, 0, 0, 0, 0 );
+    for ( int y = 0; y < screen->h; ++y )
+    {
+        Uint8 row[320 * 3];
+        if ( screen->w != 320 || ReadPixelArray( row, 0, 0, sizeof( row ), window->RPort,
+                                                 0, y, screen->w, 1, RECTFMT_RGB ) != screen->w )
+        {
+            return 0;
+        }
+        for ( int x = 0; x < screen->w; ++x )
+        {
+            if ( row[3*x] != (Uint8)x || row[3*x+1] != (Uint8)y ||
+                 row[3*x+2] != (Uint8)(x+y+71) )
+            {
+                printf( "FAIL displayed RGB at %d,%d\n", x, y );
+                return 0;
+            }
+        }
+    }
+    printf( "PASS BGRX masks and %d displayed RGB pixels\n", screen->w * screen->h );
+    return 1;
+}
+
+// Check full and odd-width partial uploads to a byte-swapped Picasso96 screen.
+static int check_rgb565_fullscreen( struct Library *CyberGfxBase )
+{
+    SDL_Surface *s = SDL_SetVideoMode( 320, 256, 16, SDL_SWSURFACE | SDL_FULLSCREEN );
+    struct Window *win = s ? SDL_AmigaWindowAddr( ) : NULL;
+    if ( !win || !(s->flags & SDL_FULLSCREEN) ||
+         GetCyberMapAttr( win->RPort->BitMap, CYBRMATTR_PIXFMT ) != PIXFMT_RGB16PC )
+    {
+        puts( "SKIP native RGB16PC fullscreen unavailable" );
+        return 1;
+    }
+    if ( s->format->Rmask != 0xf800 || s->format->Gmask != 0x07e0 || s->format->Bmask != 0x001f ||
+         SDL_FillRect( s, NULL, 0xf800 ) < 0 || SDL_Flip( s ) < 0 ||
+         SDL_FillRect( s, NULL, 0x001f ) < 0 )
+    {
+        return 0;
+    }
+    SDL_UpdateRect( s, 9, 17, 127, 59 );
+    for ( int y = 0; y < s->h; ++y )
+    {
+        Uint8 row[320 * 3];
+        if ( s->w != 320 || ReadPixelArray( row, 0, 0, sizeof( row ), win->RPort,
+                                              0, y, s->w, 1, RECTFMT_RGB ) != s->w )
+        {
+            return 0;
+        }
+        for ( int x = 0; x < s->w; ++x )
+        {
+            int blue = x >= 9 && x < 136 && y >= 17 && y < 76;
+            if ( (row[3*x] >> 3) != (blue ? 0 : 31) || (row[3*x+1] >> 2) ||
+                 (row[3*x+2] >> 3) != (blue ? 31 : 0) )
+            {
+                printf( "FAIL RGB16PC partial upload at %d,%d\n", x, y );
+                return 0;
+            }
+        }
+    }
+    puts( "PASS RGB16PC fullscreen flip and partial upload, 81920 pixels" );
+    return 1;
 }
 
 // Verify a changed gamma ramp on the displayed raster and its identity restoration.
@@ -290,7 +387,7 @@ int main( int argc, char **argv )
     int ok = 0;
     if ( CyberGfxBase && SDL_Init( SDL_INIT_VIDEO ) == 0 )
     {
-        SDL_Surface *s = SDL_SetVideoMode( 160, 120, 32, SDL_SWSURFACE );
+        SDL_Surface *s = SDL_SetVideoMode( 320, 256, 32, SDL_SWSURFACE );
         SDL_SysWMinfo info;
         SDL_VERSION( &info.version );
         if ( s && SDL_GetWMInfo( &info ) && (struct Window *)info.data == SDL_AmigaWindowAddr( ) )
@@ -302,6 +399,7 @@ int main( int argc, char **argv )
             puts( events ? "PASS IDCMP and Unicode" : "FAIL IDCMP or Unicode" );
             int gamma = check_gamma( CyberGfxBase, s, w );
             puts( gamma ? "PASS gamma RPort" : "FAIL gamma RPort" );
+            ok &= check_bgra_frame( CyberGfxBase, s, w );
             struct Screen *desktop = w->WScreen;
             SDL_Surface *icon = SDL_CreateRGBSurface( 0, 17, 7, 32, 0xff0000, 0xff00, 0xff, 0 );
             if ( icon )
@@ -335,6 +433,7 @@ int main( int argc, char **argv )
             int gamma16 = restored && check_gamma( CyberGfxBase, s, (struct Window *)info.data );
             puts( gamma16 ? "PASS gamma 16-bit client" : "FAIL gamma 16-bit client" );
             ok &= events && gamma && hidden && clicked && restored && gamma16;
+            ok &= check_rgb565_fullscreen( CyberGfxBase );
         }
         SDL_Quit( );
     }

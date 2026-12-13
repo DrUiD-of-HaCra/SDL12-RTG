@@ -2414,6 +2414,31 @@ static const struct blit_table normal_blit_1[] = {
 	/* Default for 8-bit RGB source, an invalid combination */
 	{ 0,0,0, 0, 0,0,0, 0, NULL, NULL },
 };
+
+#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+
+// Expand RGB565 into native BGRX with the zero-filled low bits of BlitNtoN.
+static void Blit_RGB565_BGRX( SDL_BlitInfo *info )
+{
+    const Uint8 *srcrow = info->s_pixels;
+    Uint8 *dstrow = info->d_pixels;
+    int y;
+    for ( y = 0; y < info->d_height; ++y )
+    {
+        const Uint16 *src = (const Uint16 *)srcrow;
+        Uint32 *dst = (Uint32 *)dstrow;
+        int x;
+        for ( x = 0; x < info->d_width; ++x )
+        {
+            Uint32 pixel = src[x];
+            dst[x] = ((pixel & 0x001f) << 27) | ((pixel & 0x07e0) << 13) | (pixel & 0xf800);
+        }
+        srcrow += info->d_width * 2 + info->s_skip;
+        dstrow += info->d_width * 4 + info->d_skip;
+    }
+}
+#endif
+
 static const struct blit_table normal_blit_2[] = {
 #if SDL_HERMES_BLITTERS
     { 0x0000F800,0x000007E0,0x0000001F, 2, 0x0000001F,0x000007E0,0x0000F800,
@@ -2437,6 +2462,10 @@ static const struct blit_table normal_blit_2[] = {
       0, NULL, Blit_RGB565_RGBA8888, SET_ALPHA },
     { 0x0000F800,0x000007E0,0x0000001F, 4, 0x0000FF00,0x00FF0000,0xFF000000,
       0, NULL, Blit_RGB565_BGRA8888, SET_ALPHA },
+#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+    { 0xf800, 0x07e0, 0x001f, 4, 0x0000ff00, 0x00ff0000, 0xff000000,
+      0, NULL, Blit_RGB565_BGRX, NO_ALPHA },
+#endif
 
     /* Default for 16-bit RGB source, used if no other blitter matches */
     { 0,0,0, 0, 0,0,0, 0, NULL, BlitNtoN, 0 }

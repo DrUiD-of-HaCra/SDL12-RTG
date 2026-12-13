@@ -1,0 +1,9 @@
+091b2455c0b2f9e9c21e34d24b2f89ebaa1592650ef719f6862aa1adcd6571f1  build/r3-depth/out/old
+24191e0663f7810a26d63a908d955c1d302c16706486b62d2e579f712f43e9b6  build/r3-depth/out/new
+e87ead7fb26a3e02cf1989cd63dadcdc08c5a9333d56a1b4488f8893d9f0548e  build/r3-depth/out/final-roto
+4bd9d12f25f7e473207f3fc288d4ea8224f6efe7ac6ea960797116ef8011245c  build/flip-validation/package/extracted/SDL12-RTG/lib/libSDL.a
+7098a93388c8768e00d5ae7fd3e19c3584e64c9b4341dcc8464d5fb6fc728b17  build/r3-depth/final/test-static
+0d5f8b584d8d54fcf98ccf96a63358d097fb875bf6e9a6bfd0d2d5306953b0f3  build/r3-depth/final/test-shared
+f5cf4f8393ac81aa80b95903d67923b6fd19c213a96145bdbafe7c816c195565  build/r3-depth/final/unpack/SDL12-RTG/lib/libSDL.a
+25c4bd304c26617a81a4286baddf22bb5ad79b2e95acd8820763ecf059c3d169  build/r3-depth/final/unpack/SDL12RTG-shared/Libs/SDL12RTG.library
+bf9faca37a8ef0911ddb0a1406f577e4fcfe70d97cc2af7419c5229388e6f5ae  build/r3-depth/final/unpack/SDL12RTG-shared/SDK/lib/libSDL12RTG.a

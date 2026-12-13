@@ -1,0 +1,41 @@
+Short:        SDL 1.2 shared library for RTG Amigas
+Uploader:     druid19@gmail.com
+Author:       SDL authors, Amiga port contributors and Daniel 'DrUiD' Betke
+Type:         util/libs
+Version:      1.2.14-shared-r3
+Architecture: m68k-amigaos
+Requires:     AmigaOS 3.x, 68020+ with FPU, CyberGraphX or Picasso96
+
+SDL12RTG.library 1.4, GCC import archive, source and five examples.
+
+Development blog
+https://druid-of-hacra.github.io/sdl12-rtg/
+
+Changes in r3
+-------------
+
+Tests with applications and games revealed several display issues.
+This release fixes them in SDL.
+
+- Correct 32-bit colours. SDL now reports the channel order used by the
+  Picasso96 bitmap, so applications using SDL_MapRGB or the surface
+  masks display red and blue correctly on a BGRA Workbench.
+- Faster 32-bit updates. At the default gamma, full frames, partial
+  updates and window repaints avoid an extra red/blue conversion.
+- Faster 8-bit and 16-bit presentation on a 32-bit Workbench. When SDL
+  converts a software surface for display, SDL_Flip now converts each
+  frame once. This saves a second pass over every pixel.
+- Faster 16-bit windows. A dedicated RGB565 to BGRX conversion reduces
+  CPU work and preserves all 65,536 colours.
+- Faster 16-bit fullscreen transfers. On RGB16PC screens, Picasso96
+  handles byte order while transferring RGB565 software surfaces.
+
+Both library builds passed 320x256 display tests in 8, 16 and 32 bits
+per pixel, in windows and fullscreen. All pixels matched after SDL_Flip
+and SDL_UpdateRect on an emulated 68060 with JIT disabled.
+
+Software gamma is experimental. Keep gamma at 1.0 for best performance.
+A custom ramp adds CPU work to every screen update.
+
+Installation and build instructions are in the archive's README.txt.
+https://github.com/DrUiD-of-HaCra/SDL12-RTG/
