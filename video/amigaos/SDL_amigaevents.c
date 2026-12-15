@@ -213,6 +213,7 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 			/* Losing mouse coverage? */
 		case IDCMP_INACTIVEWINDOW:
 			this->hidden->window_active = 0;
+            CGX_ResetMotion( this );
 			posted = SDL_PrivateAppActive( 0, SDL_APPMOUSEFOCUS | SDL_APPINPUTFOCUS );
 			if ( !_sdl_no_lower_taskpri ) {
 				fh = Open("env:SDL_NOLOWERTASKPRI", 1005);
@@ -246,7 +247,7 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 			/* Mouse motion? */
 		case IDCMP_MOUSEMOVE:
 
-			if ( SDL_VideoSurface) {
+			if ( SDL_VideoSurface && !CGX_RelativeMouse( this ) ) {
 				//posted = SDL_PrivateMouseMotion(0, 0,
 				//		msg->MouseX-SDL_Window->BorderLeft,
 				//		msg->MouseY-SDL_Window->BorderTop);
@@ -259,9 +260,16 @@ static int amiga_DispatchEvent(_THIS, struct IntuiMessage *msg) {
 		case IDCMP_MOUSEBUTTONS:
             /* Motion is coalesced until the end of the pump. Flush the event's
              * own position before the button, including zero coordinates. */
-                    SDL_PrivateMouseMotion( 0, 0, msg->MouseX - SDL_Window->BorderLeft,
-                                             msg->MouseY - SDL_Window->BorderTop );
-                    mousex = mousey = -16000;
+            if ( CGX_RelativeMouse( this ) )
+            {
+                CGX_PumpMotion( this );
+            }
+            else
+            {
+                SDL_PrivateMouseMotion( 0, 0, msg->MouseX - SDL_Window->BorderLeft,
+                                        msg->MouseY - SDL_Window->BorderTop );
+            }
+            mousex = mousey = -16000;
 			if ( !(code & IECODE_UP_PREFIX)) {
 				if ( msg->MouseX < SDL_Window->BorderLeft || msg->MouseY < SDL_Window->BorderTop ||
                              msg->MouseX >= (current_w+SDL_Window->BorderLeft) ||
@@ -482,7 +490,8 @@ void amiga_PumpEvents(_THIS) {
 		amiga_DispatchEvent(this, m);
 		++pending;
 	}
-	if ( mousex != -16000 ) {
+    CGX_PumpMotion( this );
+	if ( mousex != -16000 && !CGX_RelativeMouse( this ) ) {
 		SDL_PrivateMouseMotion(0, 0, mousex, mousey);
 	}
 }

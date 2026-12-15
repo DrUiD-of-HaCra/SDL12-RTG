@@ -71,496 +71,253 @@ static char rcsid =
 //#include <dos/dos.h>
 
 
-#define NEWLIST(_l)                              \
-do                                               \
-{                                                \
-     struct List *l = (struct List *)(_l);        \
-                                                  \
-     l->lh_TailPred = (struct Node *)l;           \
-     l->lh_Tail     = 0;                          \
-     l->lh_Head     = (struct Node *)&l->lh_Tail; \
-} while (0)
+#include "SDL_wait.h"
 
-#define ADDHEAD(_l, _n)                                \
-do                                                    \
-{                                                     \
-     struct Node *n = (struct Node *)(_n);             \
-     struct List *l = (struct List *)(_l);             \
-                                                       \
-     n->ln_Succ          = l->lh_Head;                 \
-     n->ln_Pred          = (struct Node *)&l->lh_Head; \
-     l->lh_Head->ln_Pred = n;                          \
-     l->lh_Head          = n;                          \
-} while (0)
+// Allocate a timer request and a reply port owned by the waiting task.
+extern struct timerequest *create_timer( ULONG unit );
 
-#define ADDTAIL(_l, _n)                                    \
-do                                                        \
-{                                                         \
-     struct Node *n = (struct Node *)(_n);                 \
-     struct List *l = (struct List *)(_l);                 \
-                                                           \
-     n->ln_Succ              = (struct Node *)&l->lh_Tail; \
-     n->ln_Pred              = l->lh_TailPred;             \
-     l->lh_TailPred->ln_Succ = n;                          \
-     l->lh_TailPred          = n;                          \
-} while (0)
+// Release an idle request and the associated port.
+extern void delete_timer( struct timerequest *request );
 
-#define REMOVE(_n)                        \
-do                                        \
-{                                         \
-     struct Node *n = (struct Node *)(_n); \
-                                           \
-     n->ln_Pred->ln_Succ = n->ln_Succ;     \
-     n->ln_Succ->ln_Pred = n->ln_Pred;     \
-} while (0)
-
-
-extern struct timerequest *TimerReq[2];
-
-struct waitnode {
-	struct MinNode node;
-	struct Task *task;
-	ULONG sigmask;
+struct SDL_semaphore
+{
+    struct SDL_WaitQueue queue;
+    Uint32 value;
 };
 
-struct SDL_semaphore {
-	struct SignalSemaphore sem;
-	struct MinList waitlist;
-	int sem_value;
+struct SDL_Waiter
+{
+    struct SDL_Waiter *next, *prev;
+    struct Task *task;
+    ULONG mask;
+    volatile int result;
 };
 
-struct mywaitdata {
-	struct MsgPort port;
-	struct timerequest timereq;
-	ULONG extramask;
-	BOOL pending;
-};
-
-#define FALLBACKSIGNAL SIGBREAKB_CTRL_E
-
-static
-void mywaitdone(struct mywaitdata *data) {
-	if ( data->pending ) {
-		data->pending = FALSE;
-		AbortIO((struct IORequest *)&data->timereq);
-		WaitIO((struct IORequest *)&data->timereq);
-	}
-
-	if ((BYTE)data->port.mp_SigBit != -1 ) {
-		FreeSignal(data->port.mp_SigBit);
-		data->port.mp_SigBit = (UBYTE) - 1;
-	}
-	CloseDevice((struct IORequest *)&data->timereq);
+// Unlink a stack entry under Forbid before waking its owner.
+static void detach( struct SDL_WaitQueue *queue, struct SDL_Waiter *entry )
+{
+    if ( entry->prev )
+    {
+        entry->prev->next = entry->next;
+    }
+    else
+    {
+        queue->first = entry->next;
+    }
+    if ( entry->next )
+    {
+        entry->next->prev = entry->prev;
+    }
+    else
+    {
+        queue->last = entry->prev;
+    }
 }
 
-static
-int mywaitinit(struct mywaitdata *data, Uint32 timeout) {
-	int error;
-
-	data->extramask = 0;
-	data->pending = FALSE;
-	if ((BYTE)(data->port.mp_SigBit = AllocSignal(-1)) != -1 ) {
-		struct timerequest *req = TimerReq[timeout < 100]; /* 0 = VBlank, 1 = MicroHz */
-
-		data->port.mp_Node.ln_Type = NT_MSGPORT;
-		data->port.mp_Flags = PA_SIGNAL;
-		data->port.mp_SigTask = FindTask(NULL);
-		NEWLIST(&data->port.mp_MsgList);
-
-		data->timereq.tr_node.io_Message.mn_Node.ln_Type = NT_REPLYMSG;
-		data->timereq.tr_node.io_Message.mn_ReplyPort = &data->port;
-		data->timereq.tr_node.io_Message.mn_Length = sizeof(data->timereq);
-		error = OpenDevice(TIMERNAME, UNIT_MICROHZ, (struct IORequest *)&data->timereq, 0L);
-		if ( error ) D(bug("Can't open timer device\n"));
-		//data->timereq.tr_node.io_Device                  = req->tr_node.io_Device;
-		//data->timereq.tr_node.io_Unit                    = req->tr_node.io_Unit;
-
-		return 0;
-	}
-
-	mywaitdone(data);
-
-	return -1;
+// Reserve a post for each selected waiter even if it cannot run immediately.
+int SDL_AmigaWake( struct SDL_WaitQueue *queue, int all, int result )
+{
+    int woke = 0;
+    while ( queue->first )
+    {
+        struct SDL_Waiter *entry = queue->first;
+        detach( queue, entry );
+        entry->result = result;
+        Signal( entry->task, entry->mask );
+        woke = 1;
+        if ( !all )
+        {
+            break;
+        }
+    }
+    return woke;
 }
 
-static
-int mywait(struct mywaitdata *data, Uint32 timeout) {
-	ULONG wsig, sigs;
+// Publish a waiter before dropping the condition mutex. Only the task that
+// detaches the entry decides the result of a simultaneous wake and timeout.
+int SDL_AmigaWait( struct SDL_WaitQueue *queue, Uint32 *count, SDL_mutex *mutex, Uint32 timeout )
+{
+    struct SDL_Waiter entry = { 0 };
+    struct timerequest *timer = NULL;
+    ULONG timer_mask = 0;
+    LONG bit = AllocSignal( -1 );
+    if ( bit < 0 )
+    {
+        SDL_SetError( "No free Exec signal for SDL wait" );
+        return -1;
+    }
+    if ( timeout && timeout != SDL_MUTEX_MAXWAIT )
+    {
+        timer = create_timer( UNIT_MICROHZ );
+        if ( !timer )
+        {
+            FreeSignal( bit );
+            SDL_SetError( "Cannot open timer.device for SDL wait" );
+            return -1;
+        }
+        timer_mask = 1UL << timer->tr_node.io_Message.mn_ReplyPort->mp_SigBit;
+        timer->tr_node.io_Command = TR_ADDREQUEST;
+        timer->tr_time.tv_secs = timeout / 1000;
+        timer->tr_time.tv_micro = (timeout % 1000) * 1000;
+        SendIO( (struct IORequest *)timer );
+    }
+    entry.task = FindTask( NULL );
+    entry.mask = 1UL << bit;
+    entry.result = SDL_MUTEX_TIMEDOUT;
+    Forbid( );
+    if ( count && *count )
+    {
+        --*count;
+        entry.result = 0;
+    }
+    else
+    {
+        entry.prev = queue->last;
+        if ( queue->last )
+        {
+            queue->last->next = &entry;
+        }
+        else
+        {
+            queue->first = &entry;
+        }
+        queue->last = &entry;
+        if ( mutex && SDL_UnlockMutex( mutex ) < 0 )
+        {
+            detach( queue, &entry );
+            entry.result = -1;
+            mutex = NULL;
+        }
+    }
+    Permit( );
 
-	wsig = 1 << data->timereq.tr_node.io_Message.mn_ReplyPort->mp_SigBit;
-
-	if ( !data->pending ) {
-		data->pending = TRUE;
-		data->timereq.tr_node.io_Command = TR_ADDREQUEST;
-		data->timereq.tr_time.tv_secs = timeout / 1000;
-		data->timereq.tr_time.tv_micro = (timeout % 1000) * 1000;
-		SendIO((struct IORequest *)&data->timereq);
-	}
-
-	sigs = Wait(wsig | data->extramask | SIGBREAKF_CTRL_C);
-
-	if ( sigs & wsig ) {
-		data->pending = FALSE;
-		WaitIO((struct IORequest *)&data->timereq);
-	} else {
-		if ( data->pending && data->extramask == 0 ) {
-			data->pending = FALSE;
-			AbortIO((struct IORequest *)&data->timereq);
-			WaitIO((struct IORequest *)&data->timereq);
-		}
-	}
-
-	data->extramask &= sigs;
-
-	if ( sigs & SIGBREAKF_CTRL_C ) {
-		return -1;
-	}
-
-	return 0;
+    if ( entry.result == SDL_MUTEX_TIMEDOUT )
+    {
+        ULONG signals = timeout ? Wait( entry.mask | timer_mask | SIGBREAKF_CTRL_C ) : 0;
+        Forbid( );
+        if ( entry.result == SDL_MUTEX_TIMEDOUT )
+        {
+            detach( queue, &entry );
+            if ( signals & SIGBREAKF_CTRL_C )
+            {
+                entry.result = -1;
+            }
+        }
+        Permit( );
+    }
+    if ( timer )
+    {
+        struct IORequest *io = (struct IORequest *)timer;
+        if ( !CheckIO( io ) )
+        {
+            AbortIO( io );
+        }
+        WaitIO( io );
+        delete_timer( timer );
+    }
+    FreeSignal( bit );
+    if ( mutex && SDL_LockMutex( mutex ) < 0 )
+    {
+        return -1;
+    }
+    return entry.result;
 }
 
-/* Create a semaphore, initialized with value */
-SDL_sem *SDL_CreateSemaphore(Uint32 initial_value) {
-	SDL_sem *sem;
-
-	D(bug("[SDL] SDL_CreateSemaphore(%ld)\n", initial_value));
-
-	sem = malloc(sizeof(*sem));
-	if ( sem ) {
-		memset(&sem->sem, 0, sizeof(sem->sem));
-		InitSemaphore(&sem->sem);
-
-		NEWLIST(&sem->waitlist);
-
-		sem->sem_value = initial_value;
-	} else {
-		SDL_OutOfMemory();
-	}
-
-	return sem;
+// Initialize a counting semaphore without reserving any Exec signals.
+SDL_sem *SDL_CreateSemaphore( Uint32 initial_value )
+{
+    SDL_sem *sem = calloc( 1, sizeof( *sem ) );
+    if ( !sem )
+    {
+        SDL_OutOfMemory( );
+        return NULL;
+    }
+    sem->value = initial_value;
+    return sem;
 }
 
-void SDL_DestroySemaphore(SDL_sem *sem) {
-	D(bug("[SDL] SDL_DestroySemaphore()\n"));
-	D(bug("Destroying semaphore %lx...\n", sem));
-
-	if ( sem ) {
-#if 1
-
-		struct mywaitdata data;
-
-		if ( mywaitinit(&data, 10) == 0 ) {
-			ObtainSemaphore(&sem->sem);
-
-			sem->sem_value = -1;
-
-			while ( !IsListEmpty((struct List *)&sem->waitlist)) {
-				struct waitnode *wn;
-				int res;
-
-				D(bug("[SDL] bug, semaphore %lx busy!\n", sem));
-
-				for ( wn = (struct waitnode *)sem->waitlist.mlh_Head;
-					  wn->node.mln_Succ;
-					  wn = (struct waitnode *)wn->node.mln_Succ ) {
-					Signal(wn->task, wn->sigmask);
-				}
-
-				ReleaseSemaphore(&sem->sem);
-				Delay(2);
-				res = mywait(&data, 10);
-
-				ObtainSemaphore(&sem->sem);
-
-				if ( res < 0 ) {
-					break;
-				}
-			}
-
-			ReleaseSemaphore(&sem->sem);
-		}
-
-		mywaitdone(&data);
-
-#endif
-
-		free(sem);
-	}
+// Detach all waiting tasks before freeing the queue.
+void SDL_DestroySemaphore( SDL_sem *sem )
+{
+    if ( sem )
+    {
+        Forbid( );
+        SDL_AmigaWake( &sem->queue, 1, -1 );
+        Permit( );
+        free( sem );
+    }
 }
 
-int SDL_SemTryWait(SDL_sem *sem) {
-	int retval;
-
-	D(bug("[SDL] SDL_SemTryWait()\n"));
-
-	if ( !sem ) {
-		SDL_SetError("Passed a NULL semaphore");
-		return -1;
-	}
-
-	ObtainSemaphore(&sem->sem);
-
-	if ( sem->sem_value > 0 ) {
-		--sem->sem_value;
-		retval = 0;
-	} else {
-		retval = SDL_MUTEX_TIMEDOUT;
-	}
-
-	ReleaseSemaphore(&sem->sem);
-
-	return retval;
+// Consume a count without allocating a signal or a timer.
+int SDL_SemTryWait( SDL_sem *sem )
+{
+    if ( !sem )
+    {
+        SDL_SetError( "Passed a NULL semaphore" );
+        return -1;
+    }
+    int result = SDL_MUTEX_TIMEDOUT;
+    Forbid( );
+    if ( sem->value )
+    {
+        --sem->value;
+        result = 0;
+    }
+    Permit( );
+    return result;
 }
 
-int SDL_SemWait(SDL_sem *sem) {
-	int retval;
-	struct waitnode wn;
-	LONG signal;
-
-	D(bug("[SDL] SDL_SemWait(0x%08.8lx) from thread 0x%08.8lx\n", sem, FindTask(NULL)));
-
-	if ( !sem ) {
-		SDL_SetError("Passed a NULL semaphore");
-		return -1;
-	}
-
-	retval = 0;
-	signal = -1;
-
-	ObtainSemaphore(&sem->sem);
-
-	D(bug("[SDL] SDL_SemWait(): from thread 0x%08.8lx initial sem_value: %ld\n", FindTask(NULL), sem->sem_value));
-
-	while ( sem->sem_value <= 0 ) {
-		ULONG sigmask;
-
-		if ( signal == -1 ) {
-			wn.task = FindTask(NULL);
-			signal = AllocSignal(-1);
-			if ( signal == -1 ) {
-				signal = FALLBACKSIGNAL;
-				SetSignal(1 << FALLBACKSIGNAL, 0);
-			}
-			wn.sigmask = 1 << signal;
-
-			ADDTAIL(&sem->waitlist, &wn);
-		}
-
-		D(bug("[SDL] SDL_SemWait(): waiting for semaphore... \n"));
-
-		ReleaseSemaphore(&sem->sem);
-
-		sigmask = Wait(wn.sigmask | SIGBREAKF_CTRL_C);
-
-		ObtainSemaphore(&sem->sem);
-
-		if ( sigmask & SIGBREAKF_CTRL_C ) {
-			D(bug("[SDL] SDL_SemWait(): was aborted...\n"));
-			retval = -1;
-			break;
-		}
-	}
-
-	if ( signal != -1 ) {
-		REMOVE(&wn);
-
-		if ( signal != FALLBACKSIGNAL ) {
-			FreeSignal(signal);
-		}
-	}
-
-	if ( retval == 0 ) {
-		--sem->sem_value;
-
-		D(bug("[SDL] SDL_SemWait(): final sem_value: %ld\n", sem->sem_value));
-	}
-
-	ReleaseSemaphore(&sem->sem);
-	D(bug("done...\n"));
-
-	return retval;
+// Use a single deadline for the entire wait.
+int SDL_SemWaitTimeout( SDL_sem *sem, Uint32 timeout )
+{
+    int result = SDL_SemTryWait( sem );
+    if ( result != SDL_MUTEX_TIMEDOUT || !timeout )
+    {
+        return result;
+    }
+    return SDL_AmigaWait( &sem->queue, &sem->value, NULL, timeout );
 }
 
-int SDL_SemWaitTimeout(SDL_sem *sem, Uint32 timeout) {
-	struct mywaitdata data;
-	int retval;
-
-	D(bug("[SDL] SDL_SemWaitTimeout()\n"));
-
-	if ( !sem ) {
-		SDL_SetError("Passed a NULL semaphore");
-		return -1;
-	}
-
-	/* Try the easy cases first */
-	if ( timeout == 0 ) {
-		return SDL_SemTryWait(sem);
-	}
-	if ( timeout == SDL_MUTEX_MAXWAIT ) {
-		return SDL_SemWait(sem);
-	}
-
-#if 1
-
-	if ( mywaitinit(&data, timeout) == 0 ) {
-		struct waitnode wn;
-		LONG signal;
-
-		retval = 0;
-		signal = -1;
-
-		ObtainSemaphore(&sem->sem);
-
-		while ( sem->sem_value <= 0 ) {
-			if ( signal == -1 ) {
-				wn.task = FindTask(NULL);
-				signal = AllocSignal(-1);
-				if ( signal == -1 ) {
-					signal = FALLBACKSIGNAL;
-					SetSignal(1 << FALLBACKSIGNAL, 0);
-				}
-				wn.sigmask = 1 << signal;
-
-				ADDTAIL(&sem->waitlist, &wn);
-			}
-
-			ReleaseSemaphore(&sem->sem);
-
-			data.extramask = wn.sigmask;
-			retval = mywait(&data, timeout);
-
-			ObtainSemaphore(&sem->sem);
-
-			/* CTRL-C? */
-			if ( retval < 0 ) {
-				break;
-			}
-
-			/* Timed out? (== no 'semaphore released'-signal) */
-			if ( data.extramask == 0 ) {
-				retval = SDL_MUTEX_TIMEDOUT;
-
-				break;
-			}
-
-			/*
-			 * Not timed out, someone released the semaphore.
-			 * See if we can get it. If we can't, continue waiting.
-			 */
-		}
-
-		if ( signal != -1 ) {
-			REMOVE(&wn);
-
-			if ( signal != FALLBACKSIGNAL ) {
-				FreeSignal(signal);
-			}
-		}
-
-		/* If can obtain (no timeout, no break), obtain it */
-		if ( retval == 0 ) {
-			--sem->sem_value;
-
-			D(bug("[SDL] SDL_SemWaitTimeout(): final sem_value: %ld\n", sem->sem_value));
-		}
-
-		ReleaseSemaphore(&sem->sem);
-	} else retval = -1;
-
-	mywaitdone(&data);
-
-#else
-
-	/* Ack!  We have to busy wait... */
-	timeout += SDL_GetTicks();
-
-	if (mywaitinit(&data, 1) == 0)
-	{
-		do
-		{
-			retval = SDL_SemTryWait(sem);
-			if (retval == 0)
-			{
-				break;
-			}
-
-			if (mywait(&data, 1) < 0)
-			{
-				retval = -1;
-				break;
-			}
-
-		} while (SDL_GetTicks() < timeout);
-	}
-	else retval = -1;
-
-	mywaitdone(&data);
-
-#endif
-
-	return retval;
+// Block until a post or a break signal arrives.
+int SDL_SemWait( SDL_sem *sem )
+{
+    return SDL_SemWaitTimeout( sem, SDL_MUTEX_MAXWAIT );
 }
 
-Uint32 SDL_SemValue(SDL_sem *sem) {
-	int retval;
-
-	D(bug("[SDL] SDL_SemValue()\n"));
-
-	if ( !sem ) {
-		SDL_SetError("Passed a NULL semaphore");
-		return 0;
-	}
-
-	ObtainSemaphoreShared(&sem->sem);
-
-	retval = sem->sem_value;
-
-	ReleaseSemaphore(&sem->sem);
-
-	if ( retval < 0 ) {
-		retval = 0;
-	}
-
-	return (Uint32)retval;
+// Return the count still available to new callers.
+Uint32 SDL_SemValue( SDL_sem *sem )
+{
+    if ( !sem )
+    {
+        SDL_SetError( "Passed a NULL semaphore" );
+        return 0;
+    }
+    Forbid( );
+    Uint32 value = sem->value;
+    Permit( );
+    return value;
 }
 
-int SDL_SemPost(SDL_sem *sem) {
-	struct waitnode *wn;
-
-	if ( !sem ) {
-		SDL_SetError("Passed a NULL semaphore");
-		return -1;
-	}
-
-	ObtainSemaphore(&sem->sem);
-
-	D(bug("[SDL] SDL_SemPost(0x%08.8lx): initial sem_value: %ld\n", sem, sem->sem_value));
-
-#if 1
-
-	/* Wake whatever task happens to be first in the waitlist */
-	wn = (struct waitnode *)sem->waitlist.mlh_Head;
-	if ( wn->node.mln_Succ ) {
-		Signal(wn->task, wn->sigmask);
-	}
-
-#else
-
-	for (wn = (struct waitnode *) sem->waitlist.mlh_Head;
-		 wn->node.mln_Succ;
-		 wn = (struct waitnode *) wn->node.mln_Succ)
-	{
-		Signal(wn->task, wn->sigmask);
-	}
-
-#endif
-
-	++sem->sem_value;
-
-	D(bug("[SDL] SDL_SemPost(): final sem_value: %ld\n", sem->sem_value));
-
-	ReleaseSemaphore(&sem->sem);
-
-	return 0;
+// Hand a count to the oldest waiter or save it for a future wait.
+int SDL_SemPost( SDL_sem *sem )
+{
+    if ( !sem )
+    {
+        SDL_SetError( "Passed a NULL semaphore" );
+        return -1;
+    }
+    Forbid( );
+    if ( !SDL_AmigaWake( &sem->queue, 0, 0 ) )
+    {
+        if ( sem->value == ~(Uint32)0 )
+        {
+            Permit( );
+            SDL_SetError( "Semaphore count overflow" );
+            return -1;
+        }
+        ++sem->value;
+    }
+    Permit( );
+    return 0;
 }
 

@@ -38,8 +38,6 @@ static SDL_error SDL_global_error;
 extern SDL_error *SDL_GetErrBuf(void);
 #endif /* SDL_THREADS_DISABLED */
 
-#define SDL_ERRBUFIZE	1024
-
 /* Private functions */
 
 static const char *SDL_LookupString(const char *key)
@@ -196,12 +194,11 @@ char *SDL_GetErrorMsg(char *errstr, unsigned int maxlen)
 	return(errstr);
 }
 
-/* Available for backwards compatibility */
-char *SDL_GetError (void)
+// Format into storage owned by the calling SDL thread.
+char *SDL_GetError( void )
 {
-	static char errmsg[SDL_ERRBUFIZE];
-
-	return((char *)SDL_GetErrorMsg(errmsg, SDL_ERRBUFIZE));
+    SDL_error *error = SDL_GetErrBuf( );
+    return SDL_GetErrorMsg( error->message, sizeof( error->message ) );
 }
 
 void SDL_ClearError(void)

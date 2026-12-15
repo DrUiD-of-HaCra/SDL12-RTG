@@ -174,6 +174,109 @@ static int check_edge_click( struct IOStdReq *request, struct Window *w )
     return 1;
 }
 
+// Inject a mouse delta before Intuition applies the window boundaries.
+static int send_motion( struct IOStdReq *request, int x, int y )
+{
+    struct InputEvent raw = { 0 };
+    raw.ie_Class = IECLASS_RAWMOUSE;
+    raw.ie_Code = IECODE_NOBUTTON;
+    raw.ie_Qualifier = IEQUALIFIER_RELATIVEMOUSE;
+    raw.ie_X = x;
+    raw.ie_Y = y;
+    request->io_Command = IND_WRITEEVENT;
+    request->io_Length = sizeof( raw );
+    request->io_Data = &raw;
+    return DoIO( (struct IORequest *)request ) == 0;
+}
+
+// Verify both motion APIs at a screen edge, including a sum larger than Sint16.
+static int check_relative( struct IOStdReq *request, struct Window *w )
+{
+    SDL_Event event;
+    int x, y, dx, dy;
+    int px = w->WScreen->MouseX;
+    int py = w->WScreen->MouseY;
+    SDL_ShowCursor( SDL_DISABLE );
+    while ( SDL_PollEvent( &event ) )
+    {
+    }
+    SDL_GetRelativeMouseState( NULL, NULL );
+    if ( !send_motion( request, -1000, -200 ) || !send_motion( request, -93, -20 ) )
+    {
+        return 0;
+    }
+    int count = 0;
+    while ( SDL_PollEvent( &event ) )
+    {
+        if ( event.type == SDL_MOUSEMOTION )
+        {
+            if ( event.motion.xrel != -1093 || event.motion.yrel != -220 ||
+                 event.motion.x || event.motion.y )
+            {
+                printf( "bad relative event %d,%d at %d,%d\n", event.motion.xrel,
+                        event.motion.yrel, event.motion.x, event.motion.y );
+                return 0;
+            }
+            ++count;
+        }
+    }
+    SDL_GetRelativeMouseState( &dx, &dy );
+    if ( count != 1 || dx != -1093 || dy != -220 )
+    {
+        printf( "relative count=%d delta=%d,%d\n", count, dx, dy );
+        return 0;
+    }
+    if ( !send_motion( request, 20000, 50 ) || !send_motion( request, 20000, 10 ) )
+    {
+        return 0;
+    }
+    SDL_PumpEvents( );
+    SDL_GetRelativeMouseState( &dx, &dy );
+    SDL_GetMouseState( &x, &y );
+    if ( dx != 40000 || dy != 60 || x != SDL_GetVideoSurface( )->w - 1 || y != 60 ||
+         w->WScreen->MouseX != px || w->WScreen->MouseY != py )
+    {
+        printf( "wide motion delta=%d,%d at %d,%d pointer=%d,%d\n", dx, dy, x, y,
+                w->WScreen->MouseX, w->WScreen->MouseY );
+        return 0;
+    }
+    SDL_GetRelativeMouseState( &dx, &dy );
+    if ( dx || dy )
+    {
+        return 0;
+    }
+    // Click with the native pointer stationary and the SDL position at the right edge.
+    for ( int release = 0; release <= 1; ++release )
+    {
+        struct InputEvent click = { 0 };
+        click.ie_Class = IECLASS_RAWMOUSE;
+        click.ie_Code = IECODE_LBUTTON | (release ? IECODE_UP_PREFIX : 0);
+        click.ie_Qualifier = IEQUALIFIER_RELATIVEMOUSE;
+        request->io_Data = &click;
+        if ( DoIO( (struct IORequest *)request ) )
+        {
+            return 0;
+        }
+        SDL_Delay( 20 );
+        int seen = 0;
+        while ( SDL_PollEvent( &event ) )
+        {
+            if ( event.type == (release ? SDL_MOUSEBUTTONUP : SDL_MOUSEBUTTONDOWN) &&
+                 event.button.button == SDL_BUTTON_LEFT && event.button.x == x && event.button.y == y )
+            {
+                ++seen;
+            }
+        }
+        SDL_GetRelativeMouseState( &dx, &dy );
+        if ( seen != 1 || dx || dy )
+        {
+            printf( "relative click release=%d seen=%d delta=%d,%d\n", release, seen, dx, dy );
+            return 0;
+        }
+    }
+    return 1;
+}
+
 // Exercise the four client bounds, native focus changes, recreation and shutdown.
 static int test_grab( struct IntuitionBase *IntuitionBase, struct IOStdReq *request )
 {
@@ -204,12 +307,15 @@ static int test_grab( struct IntuitionBase *IntuitionBase, struct IOStdReq *requ
              SDL_WM_GrabInput( SDL_GRAB_QUERY ) == SDL_GRAB_ON &&
              check_position( request, screen, left - 12, top - 12, left, top ) &&
              check_position( request, screen, right + 12, bottom + 12, right, bottom ) &&
-             check_edge_click( request, w );
+             check_edge_click( request, w ) && check_relative( request, w );
     ActivateWindow( other );
     ok = ok && focus_event( 0 ) && SDL_WM_GrabInput( SDL_GRAB_QUERY ) == SDL_GRAB_ON &&
          check_position( request, screen, 10, 10, 10, 10 );
     ActivateWindow( w );
-    ok = ok && focus_event( 1 ) && check_position( request, screen, 10, 10, left, top );
+    ok = ok && focus_event( 1 ) && check_position( request, screen, 10, 10, left, top ) &&
+         check_relative( request, w );
+    SDL_ShowCursor( SDL_ENABLE );
+    ok = ok && check_position( request, screen, 10, 10, left, top );
     ok = ok && SDL_WM_GrabInput( SDL_GRAB_OFF ) == SDL_GRAB_OFF &&
          check_position( request, screen, 10, 10, 10, 10 );
     ok = ok && SDL_WM_GrabInput( SDL_GRAB_ON ) == SDL_GRAB_ON &&
@@ -220,7 +326,17 @@ static int test_grab( struct IntuitionBase *IntuitionBase, struct IOStdReq *requ
         w = SDL_AmigaWindowAddr( );
         SDL_Delay( 100 );
         ok = check_position( request, screen, 10, 10, w->LeftEdge + w->BorderLeft,
-                             w->TopEdge + w->BorderTop );
+                             w->TopEdge + w->BorderTop ) && check_relative( request, w );
+    }
+    if ( ok )
+    {
+        SDL_Surface *full = SDL_SetVideoMode( 320, 256, 16, SDL_FULLSCREEN );
+        SDL_Delay( 100 );
+        ok = full && (full->flags & SDL_FULLSCREEN) && check_relative( request, SDL_AmigaWindowAddr( ) );
+    }
+    if ( ok )
+    {
+        puts( "PASS relative motion, focus, window recreation and fullscreen" );
     }
     SDL_QuitSubSystem( SDL_INIT_VIDEO );
     ok = check_position( request, screen, 10, 10, 10, 10 ) && ok;

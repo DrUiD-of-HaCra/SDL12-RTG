@@ -32,8 +32,8 @@
 /* These are static for our mouse handling code */
 static Sint16 SDL_MouseX = 0;
 static Sint16 SDL_MouseY = 0;
-static Sint16 SDL_DeltaX = 0;
-static Sint16 SDL_DeltaY = 0;
+static int SDL_DeltaX = 0;
+static int SDL_DeltaY = 0;
 static Sint16 SDL_MouseMaxX = 0;
 static Sint16 SDL_MouseMaxY = 0;
 static Uint8  SDL_ButtonState = 0;
@@ -130,9 +130,11 @@ int SDL_PrivateMouseMotion(Uint8 buttonstate, int relative, Sint16 x, Sint16 y)
 	Xrel = x;
 	Yrel = y;
 	if ( relative ) {
-		/* Push the cursor around */
-		x = (SDL_MouseX+x);
-		y = (SDL_MouseY+y);
+        /* Clamp in int precision before narrowing the absolute position. */
+        int next_x = SDL_MouseX + x;
+        int next_y = SDL_MouseY + y;
+        x = next_x > 32767 ? 32767 : next_x;
+        y = next_y > 32767 ? 32767 : next_y;
 	} else {
 		/* Do we need to clip {x,y} ? */
 		ClipOffset(&x, &y);

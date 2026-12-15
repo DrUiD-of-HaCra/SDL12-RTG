@@ -38,8 +38,25 @@ if ( $Shared )
 {
     $libraries.shared = "$fork\build\shared-68020\libSDL12RTG.a"
 }
+$joyFlags = @( '-O2', '-std=gnu99', '-mcpu=68020', '-mhard-float', '-mcrt=nix20',
+               '-D_HAVE_STDINT_H', '-DNO_AMIGADEBUG', "-I$fork\include", "-I$fork\include\SDL" )
+& "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\joystick.c" @joyFlags -DTEST_JOY_SAMPLES $libraries.static -lm -o "$PSScriptRoot\bin\joystick-samples"
+if ( $LASTEXITCODE -ne 0 )
+{
+    throw 'Joystick sample test build failed'
+}
 foreach ( $kind in $libraries.Keys )
 {
+    & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\thread-timer.c" -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H "-I$fork\include" $libraries[$kind] -lm -o "$PSScriptRoot\bin\thread-timer-$kind"
+    if ( $LASTEXITCODE -ne 0 )
+    {
+        throw "Thread/timer client build failed: $kind"
+    }
+    & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\joystick.c" @joyFlags $libraries[$kind] -lm -o "$PSScriptRoot\bin\joystick-$kind"
+    if ( $LASTEXITCODE -ne 0 )
+    {
+        throw "Joystick client build failed: $kind"
+    }
     & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\classic-api.c" -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H "-I$fork\include" $libraries[$kind] -lm -o "$PSScriptRoot\bin\classic-api-$kind"
     if ( $LASTEXITCODE -ne 0 )
     {

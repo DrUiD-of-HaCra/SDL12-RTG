@@ -4,6 +4,9 @@ Each C file builds into a standalone AmigaShell program for a 68020 with FPU and
 
 | Program | What to try |
 |---|---|
+| [condition](condition.c) | Watch three workers share a batch of calculations. A signal releases one worker to square 7. A broadcast releases the other two to square 9 and 12. |
+| [worker-timer](worker-timer.c) | Watch AmigaShell print the worker's return value after five 100 ms timer ticks. Each tick posts to a semaphore. The program stops automatically. |
+| [input-check](input-check.c) | Move the marker with a joystick or CD32 pad. The lights show button states in SDL index order. Press Space to grab or release the mouse. Keep moving in one direction to wrap the marker around the window. |
 | [grab-iconv](grab-iconv.c) | Read the Unicode code points for “Łódź” in the Shell. Click the window to confine or release the pointer. |
 | [cursor-warp](cursor-warp.c) | Move the crosshair, then press Space to return it to the centre of the window. |
 | [workbench-window](workbench-window.c) | Type a letter with Shift and read its Unicode value in the Shell. Press I to iconify, then double-click the blue Workbench icon to restore the window. The Shell also shows the current Intuition window address and any forwarded IDCMP events. |
@@ -29,8 +32,27 @@ In the project WinUAE profile, launch the static examples from AmigaShell.
 Stack 1048576
 CD Projects:SDL12-RTG/build/examples/static
 cursor-warp
+worker-timer
+condition
 ```
 
 The shared executables are in `Projects:SDL12-RTG/build/examples/shared`. They require the matching `build/shared-68020/SDL12RTG.library` in the Amiga's `LIBS:`. The static `module-info` example also needs this file because it opens the module explicitly.
 
-The automated checks for these APIs are in [classic-api.c](../tests/classic-api.c) and [grab-iconv.c](../tests/grab-iconv.c). The [gamma benchmark](../tests/gamma-bench.c) measures presentation time.
+## How the condition example works
+
+The main task publishes jobs by increasing `available`. Each worker checks
+`next == available` while holding the same mutex. If no job is available,
+`SDL_CondWait` releases the mutex and sleeps. It locks the mutex again before
+returning. The worker checks the condition in a loop because another worker
+may already have taken a job.
+
+The second condition, `progress`, lets the main task wait for all three
+workers to start and for each batch to finish. `SDL_CondWaitTimeout` gives
+the workers two seconds between progress notifications. The counters keep
+the state even when a notification arrives before the main task starts waiting.
+
+## Automated checks
+
+The [thread and timer checks](../tests/thread-timer.c) cover worker lifetime, synchronization, timer callbacks and repeated initialization. After building both sets of examples and tests, run `tests\run-tests.ps1 -Shared -WorkerExample` to include `condition` and `worker-timer` in the regression run for both builds.
+
+The automated checks are in [classic-api.c](../tests/classic-api.c), [joystick.c](../tests/joystick.c) and [grab-iconv.c](../tests/grab-iconv.c). After building the tests, run `tests\run-tests.ps1 -Shared -Joystick` or `tests\run-tests.ps1 -Shared -CD32` to send controller input to the isolated WinUAE profile. The [gamma benchmark](../tests/gamma-bench.c) measures presentation time.

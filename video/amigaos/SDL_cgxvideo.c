@@ -47,6 +47,7 @@ static char rcsid =
 
 #include "SDL_video.h"
 #include "SDL_mouse.h"
+#include "SDL_thread.h"
 //#include "SDL_endian.h"
 #include "../SDL_sysvideo.h"
 #include "../SDL_pixels_c.h"
@@ -474,6 +475,26 @@ Uint32 MakeBitMask(_THIS, int type, int format, int *bpp, struct SDL_Surface *sc
 	return 0;
 }
 
+// Read the first real mode, then release the list including its tail sentinel.
+static Uint32 first_cgx_mode( int width, int height, int depth, UWORD format )
+{
+    UWORD formats[] = { format, (UWORD)-1 };
+    struct List *modes = AllocCModeListTags( CYBRMREQ_MinWidth, width, CYBRMREQ_MinHeight, height,
+                                            CYBRMREQ_MaxWidth, width + 1000, CYBRMREQ_MaxHeight, height + 1000,
+                                            CYBRMREQ_MaxDepth, depth, CYBRMREQ_MinDepth, depth,
+                                            CYBRMREQ_CModelArray, formats, TAG_DONE );
+    Uint32 id = INVALID_ID;
+    if ( modes )
+    {
+        if ( modes->lh_Head->ln_Succ )
+        {
+            id = ((struct CyberModeNode *)modes->lh_Head)->DisplayID;
+        }
+        FreeCModeList( modes );
+    }
+    return id;
+}
+
 static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
 	int i;
 	char *test;
@@ -563,30 +584,11 @@ static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
 	if ( !IsCyberModeID(GetVPModeID(&SDL_Display->ViewPort))) {  //selden reach
 
 		Uint32 okid = INVALID_ID;
-		if ( bpp == 32 ) {
-			UWORD pixfmt[] = { PIXFMT_BGRA32, -1 };
-			unsigned long *ret;
-			struct CyberModeNode *cnode;
-			ret = AllocCModeListTags(CYBRMREQ_MinWidth, SDL_Display->Width, CYBRMREQ_MinHeight, SDL_Display->Height,
-									 CYBRMREQ_MaxWidth, SDL_Display->Width + 1000, CYBRMREQ_MaxHeight, SDL_Display->Height + 1000,
-									 CYBRMREQ_MaxDepth, bpp, CYBRMREQ_MinDepth, bpp, CYBRMREQ_CModelArray, &pixfmt);
-			if ( ret ) {
-				cnode = *ret;
-				if ( cnode )okid = cnode->DisplayID;
-			}
-		}
-		if ( bpp == 16 ) {
-			UWORD pixfmt[] = { PIXFMT_RGB16, -1 };
-			unsigned long *ret;
-			struct CyberModeNode *cnode;
-			ret = AllocCModeListTags(CYBRMREQ_MinWidth, SDL_Display->Width, CYBRMREQ_MinHeight, SDL_Display->Height,
-									 CYBRMREQ_MaxWidth, SDL_Display->Width + 1000, CYBRMREQ_MaxHeight, SDL_Display->Height + 1000,
-									 CYBRMREQ_MaxDepth, bpp, CYBRMREQ_MinDepth, 16, CYBRMREQ_CModelArray, &pixfmt);
-			if ( ret ) {
-				cnode = *ret;
-				if ( cnode )okid = cnode->DisplayID;
-			}
-		}
+        if ( bpp == 32 || bpp == 16 )
+        {
+            okid = first_cgx_mode( SDL_Display->Width, SDL_Display->Height, bpp,
+                                   bpp == 32 ? PIXFMT_BGRA32 : PIXFMT_RGB16 );
+        }
 		D(bug("%screenmode ID%ld\n", okid));
 		if ( okid == INVALID_ID ) {
 			okid = BestCModeIDTags(CYBRBIDTG_NominalWidth, SDL_Display->Width,
@@ -1133,7 +1135,7 @@ int CGX_CreateWindow( _THIS, SDL_Surface *screen, int w, int h, int bpp, Uint32 
 				screen->flags |= SDL_OPENGL;
 		}
 	}
-	_sdl_windowaddr = SDL_Window;
+    _sdl_windowaddr = (ULONG)SDL_Window;
 	return 0;
 }
 
@@ -1262,18 +1264,10 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 				{
 					bpp = 32;
 				}*/
-				if ( bpp == 32 ) {
-					UWORD pixfmt[] = { PIXFMT_BGRA32, -1 };
-					unsigned long *ret;
-					struct CyberModeNode *cnode;
-					ret = AllocCModeListTags(CYBRMREQ_MinWidth, width, CYBRMREQ_MinHeight, height,
-											 CYBRMREQ_MaxWidth, width + 1000, CYBRMREQ_MaxHeight, height + 1000,
-											 CYBRMREQ_MaxDepth, bpp, CYBRMREQ_MinDepth, 32, CYBRMREQ_CModelArray, (&pixfmt), TAG_END);
-					if ( ret ) {
-						cnode = *ret;
-						if ( cnode )okid = cnode->DisplayID;
-					}
-				}
+                if ( bpp == 32 )
+                {
+                    okid = first_cgx_mode( width, height, bpp, PIXFMT_BGRA32 );
+                }
 				//if (bpp == 16)
 //		{
 //			UWORD pixfmt[] ={PIXFMT_RGB16,-1};

@@ -1,5 +1,6 @@
 /* SDL12-RTG, LGPL-2.1-or-later. Classic Intuition pointer confinement. */
 #include "SDL_cgxwm_c.h"
+#include "../../events/SDL_events_c.h"
 #include <devices/input.h>
 #include <devices/inputevent.h>
 #include <exec/memory.h>
@@ -19,7 +20,31 @@ struct CGX_Grab
     struct IOStdReq *request;
     struct Interrupt handler;
     struct GrabMotion first;
+    volatile int relative;
+    volatile int dx, dy;
+    int last_x, last_y, have_position;
 };
+
+// Keep absolute tablet coordinates separate from the confined Intuition pointer.
+static void collect_motion( struct CGX_Grab *grab, int relative, int x, int y )
+{
+    if ( relative )
+    {
+        grab->dx += x;
+        grab->dy += y;
+    }
+    else
+    {
+        if ( grab->have_position )
+        {
+            grab->dx += x - grab->last_x;
+            grab->dy += y - grab->last_y;
+        }
+        grab->last_x = x;
+        grab->last_y = y;
+        grab->have_position = 1;
+    }
+}
 
 // Keep a screen coordinate within the inclusive client bounds.
 static int bounded( int value, int low, int high )
@@ -94,8 +119,15 @@ static struct InputEvent *grab_events( register struct InputEvent *events __asm(
         if ( event->ie_Class == IECLASS_RAWMOUSE || event->ie_Class == IECLASS_POINTERPOS ||
              (event->ie_Class == IECLASS_NEWPOINTERPOS && event->ie_SubClass == IESUBCLASS_COMPATIBLE) )
         {
-            nx = (relative ? x : 0) + event->ie_X;
-            ny = (relative ? y : 0) + event->ie_Y;
+            if ( grab->relative )
+            {
+                collect_motion( grab, relative, event->ie_X, event->ie_Y );
+            }
+            else
+            {
+                nx = (relative ? x : 0) + event->ie_X;
+                ny = (relative ? y : 0) + event->ie_Y;
+            }
             event->ie_X = 0;
             event->ie_Y = 0;
             event->ie_Qualifier |= IEQUALIFIER_RELATIVEMOUSE;
@@ -105,8 +137,17 @@ static struct InputEvent *grab_events( register struct InputEvent *events __asm(
             if ( event->ie_SubClass == IESUBCLASS_PIXEL )
             {
                 struct IEPointerPixel *pixel = event->ie_EventAddress;
-                x = bounded( (relative ? x : 0) + pixel->iepp_Position.X, left, right );
-                y = bounded( (relative ? y : 0) + pixel->iepp_Position.Y, top, bottom );
+                if ( grab->relative )
+                {
+                    collect_motion( grab, relative, pixel->iepp_Position.X, pixel->iepp_Position.Y );
+                }
+                else
+                {
+                    x = (relative ? x : 0) + pixel->iepp_Position.X;
+                    y = (relative ? y : 0) + pixel->iepp_Position.Y;
+                }
+                x = bounded( x, left, right );
+                y = bounded( y, top, bottom );
                 pixel->iepp_Screen = screen;
                 pixel->iepp_Position.X = x;
                 pixel->iepp_Position.Y = y;
@@ -132,6 +173,12 @@ static struct InputEvent *grab_events( register struct InputEvent *events __asm(
                     ny = tablet_pixel( tablet->ient_TabletY, tablet->ient_RangeY, screen->Height );
                 }
             }
+            if ( grab->relative )
+            {
+                collect_motion( grab, 0, nx, ny );
+                nx = x;
+                ny = y;
+            }
             event->ie_Class = IECLASS_RAWMOUSE;
             event->ie_X = 0;
             event->ie_Y = 0;
@@ -148,6 +195,52 @@ static struct InputEvent *grab_events( register struct InputEvent *events __asm(
         link = &event->ie_NextEvent;
     }
     return head;
+}
+
+// Reset pending input on focus loss or a change of cursor visibility.
+void CGX_ResetMotion( _THIS )
+{
+    struct CGX_Grab *grab = this->hidden->grab;
+    if ( grab )
+    {
+        int relative = SDL_ShowCursor( SDL_QUERY ) == SDL_DISABLE;
+        Forbid( );
+        grab->relative = relative;
+        grab->dx = 0;
+        grab->dy = 0;
+        grab->have_position = 0;
+        Permit( );
+    }
+}
+
+// Suppress the native pointer's absolute IDCMP position during a hidden grab.
+int CGX_RelativeMouse( _THIS )
+{
+    return this->hidden->grab && this->hidden->grab->relative;
+}
+
+// Take one snapshot from the input.device task and post it from SDL's own task.
+void CGX_PumpMotion( _THIS )
+{
+    struct CGX_Grab *grab = this->hidden->grab;
+    if ( !grab || !grab->relative )
+    {
+        return;
+    }
+    Forbid( );
+    int dx = grab->dx;
+    int dy = grab->dy;
+    grab->dx = 0;
+    grab->dy = 0;
+    Permit( );
+    while ( dx || dy )
+    {
+        int x = bounded( dx, -32768, 32767 );
+        int y = bounded( dy, -32768, 32767 );
+        SDL_PrivateMouseMotion( 0, 1, x, y );
+        dx -= x;
+        dy -= y;
+    }
 }
 
 // Release input.device resources once the handler is off its input chain.
@@ -199,6 +292,7 @@ SDL_GrabMode CGX_GrabInput( _THIS, SDL_GrabMode mode )
     if ( grab )
     {
         grab->window = SDL_Window;
+        grab->relative = SDL_ShowCursor( SDL_QUERY ) == SDL_DISABLE;
         grab->exec = SysBase;
         grab->port = CreateMsgPort( );
         if ( grab->port )

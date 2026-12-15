@@ -1,10 +1,51 @@
 ## SDL12-RTG for classic AmigaOS
 
-Build and run the [small AmigaShell examples](examples/README.md) to try the cursor, Workbench icon, keyboard events and gamma ramp on an RTG screen.
+Build and run the [eight AmigaShell examples](examples/README.md) to try game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [shared release instructions](release/1.2.14-shared-r3/README.txt) for installation on an Amiga.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r4/README.txt) and [shared](release/1.2.14-shared-r4/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r3](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r3) · [Shared r3](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r3)
+[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r4](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r4) · [Shared r4](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r4)
+
+### Changes in r4
+
+- Digital joysticks now report the full SDL axis range from -32768 to 32767.
+- SDL checks both ports through lowlevel.library V40 and skips detected mice.
+  An idle, unidentified device on port 2 stays available as a two-button
+  joystick. A second stick on port 1 must be recognized at initialization.
+- Opening a joystick no longer waits for 20 ticks.
+- CD32 pads report seven independent buttons, including simultaneous Blue
+  and Play. Button indices 0 to 6 are Red, Blue, Play, Yellow, Green, Forward
+  and Reverse.
+- Quitting the joystick subsystem releases any handles still open.
+- CGX mode selection skips empty results and releases the mode list after use.
+- With input grabbed and the cursor hidden, mouse motion continues at the
+  window edge. Both SDL_MOUSEMOTION and SDL_GetRelativeMouseState receive
+  the movement. Visible grabs still confine the native pointer.
+- Thread startup and join use private Exec signals. The task that calls
+  SDL_WaitThread can differ from the task that created the worker.
+- SDL_GetError keeps its returned text separate for each SDL thread.
+- Recursive mutexes use Exec signal semaphores and check ownership on unlock.
+- Consecutive SDL_SemPost calls wake distinct waiters in queue order.
+- Condition waits release and reacquire the caller's mutex, including on
+  timeout. A broadcast wakes the tasks already waiting on that condition.
+- Timers use a dedicated worker and keep running when the video event
+  thread shuts down. SDL_Quit releases the clock for the next SDL_Init.
+- Timer callbacks now respect the rounded 10 ms interval. Changes to other
+  timers during a callback no longer discard its returned interval.
+- The [input-check example](examples/input-check.c) demonstrates the mouse
+  and game controllers.
+- The [worker-timer example](examples/worker-timer.c) uses a timer to wake
+  a worker and retrieves its result with SDL_WaitThread.
+- The [condition example](examples/condition.c) demonstrates how to wake
+  one worker or all waiting workers and check progress with a timeout.
+- The shared build is SDL12RTG.library 1.5 with unchanged vectors.
+
+**AmigaOS thread shutdown.** SDL_KillThread sends a Ctrl+C break and waits
+for the worker to return. A worker that ignores the break can block the
+caller indefinitely. Prefer an explicit stop request, wake any sleeping
+worker and join it with SDL_WaitThread before releasing shared data.
+SDL_RemoveTimer cancels future calls. A callback already in progress may
+still be using its parameter, so keep that data alive until it returns.
 
 ### Changes in r3
 

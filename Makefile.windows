@@ -14,6 +14,11 @@ CLASSIC_API_OBJS := cpuinfo/SDL_cpuinfo.go file/SDL_loadso_amiga.go
 GOBJS += $(CLASSIC_API_OBJS)
 libSDL.a: $(CLASSIC_API_OBJS)
 
+# These private structures must agree across the static archive.
+SDL_error.go thread/amigaos/SDL_thread.go thread/amigaos/SDL_systhread.go: SDL_error_c.h
+thread/amigaos/SDL_thread.go thread/amigaos/SDL_systhread.go: thread/amigaos/SDL_amigathread.h thread/SDL_thread_c.h
+thread/amigaos/SDL_syssem.go thread/amigaos/SDL_syscond.go: thread/amigaos/SDL_wait.h
+
 # Keep resident-code objects separate from the ordinary SDK archive.
 SHAREDDIR := build/shared-$(CPU)
 .DELETE_ON_ERROR:

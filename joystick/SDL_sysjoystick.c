@@ -60,248 +60,138 @@ extern struct GfxBase *GfxBase;
 #include "SDL_sysjoystick.h"
 #include "SDL_joystick_c.h"
 #include <SDL_events.h>
-/* Function to scan the system for joysticks.
- * This function should set SDL_numjoysticks to the number of available
- * joysticks.  Joystick 0 should be the system default joystick.
- * It should return 0, or -1 on an unrecoverable fatal error.
- */
 
-
-/* Amiga specific datas */
-struct Library *LowLevelBase=NULL;
-
-ULONG joybut[]=
-{
-	JPF_BUTTON_RED,
-	JPF_BUTTON_BLUE,
-	JPF_BUTTON_PLAY,
-	JPF_BUTTON_YELLOW,
-	JPF_BUTTON_GREEN,
-	JPF_BUTTON_FORWARD,
-	JPF_BUTTON_REVERSE,
-};
-
+// Keep SDL indices stable until the next joystick subsystem initialization.
 struct joystick_hwdata
 {
-	ULONG joystate;
+    ULONG port;
+    ULONG type;
 };
 
-int SDL_SYS_JoystickInit(void)
+static struct joystick_hwdata ports[2];
+struct Library *LowLevelBase = NULL;
+
+static const ULONG buttons[] =
 {
-	if(!LowLevelBase)
-	{
-		if(LowLevelBase=OpenLibrary("lowlevel.library",37))
-			return 2;
-	}
-	else
-		return 2;
+    JPF_BUTTON_RED, JPF_BUTTON_BLUE, JPF_BUTTON_PLAY, JPF_BUTTON_YELLOW,
+    JPF_BUTTON_GREEN, JPF_BUTTON_FORWARD, JPF_BUTTON_REVERSE
+};
 
-	D(bug("%ld joysticks available.\n",SDL_numjoysticks));
-
-	return 0;
+// Prefer the game port. A stationary digital stick can initially be unknown.
+int SDL_SYS_JoystickInit( void )
+{
+    int count = 0;
+    if ( !LowLevelBase )
+    {
+        LowLevelBase = OpenLibrary( "lowlevel.library", 40 );
+    }
+    if ( !LowLevelBase )
+    {
+        return 0;
+    }
+    for ( int port = 1; port >= 0; --port )
+    {
+        ULONG type = ReadJoyPort( port ) & JP_TYPE_MASK;
+        if ( type == JP_TYPE_GAMECTLR || type == JP_TYPE_JOYSTK ||
+             (type == JP_TYPE_UNKNOWN && port == 1) )
+        {
+            ports[count].port = port;
+            ports[count].type = type;
+            ++count;
+        }
+    }
+    return count;
 }
 
-/* Function to get the device-dependent name of a joystick */
-const char *SDL_SYS_JoystickName(int index)
+// Describe the physical port even if the other one was skipped.
+const char *SDL_SYS_JoystickName( int index )
 {
-	if(index<2&&LowLevelBase)
-	{
-		switch(index)
-		{
-			case 1:
-				return "Port 1 Amiga Joystick/Joypad";
-			case 0:
-				return "Port 2 Amiga Joystick/Joypad";
-		}
-	}
-
-	SDL_SetError("No joystick available with that index");
-	return(NULL);
+    struct joystick_hwdata *device = &ports[index];
+    if ( device->type == JP_TYPE_GAMECTLR )
+    {
+        return device->port ? "Port 2 CD32 Joypad" : "Port 1 CD32 Joypad";
+    }
+    return device->port ? "Port 2 Amiga Joystick" : "Port 1 Amiga Joystick";
 }
 
-/* Function to open a joystick for use.
-   The joystick to open is specified by the index field of the joystick.
-   This should fill the nbuttons and naxes fields of the joystick structure.
-   It returns 0, or -1 if there is an error.
- */
-
-int SDL_SYS_JoystickOpen(SDL_Joystick *joystick)
+// Use the current controller type without waiting for user movement.
+int SDL_SYS_JoystickOpen( SDL_Joystick *joystick )
 {
-	ULONG temp,i;
-	D(bug("Opening joystick %ld\n",joystick->index));
-
-	if(!(joystick->hwdata=malloc(sizeof(struct joystick_hwdata))))
-		return -1;
-
-/* This loop is to check if the controller is a joypad */
-	for(i=0;i<20;i++)
-	{
-		int index;
-		if (joystick->index == 0)index = 1;  // SDL Port 0 should be amiga Port 2
-		else index = 0;
-		temp=ReadJoyPort(index);
-		Delay(1);
-	}
-
-	if((temp&JP_TYPE_MASK)==JP_TYPE_GAMECTLR)
-		joystick->nbuttons=7;
-	else
-		joystick->nbuttons=3;
-
-	joystick->nhats=0;
-	joystick->nballs=0;
-	joystick->naxes=2;
-	joystick->hwdata->joystate=0L;
-
-	return 0;
+    struct joystick_hwdata *device = &ports[joystick->index];
+    ULONG type = ReadJoyPort( device->port ) & JP_TYPE_MASK;
+    if ( type == JP_TYPE_MOUSE )
+    {
+        SDL_SetError( "Joystick port now contains a mouse" );
+        return -1;
+    }
+    if ( type == JP_TYPE_GAMECTLR || type == JP_TYPE_JOYSTK )
+    {
+        device->type = type;
+    }
+    joystick->hwdata = device;
+    joystick->nbuttons = device->type == JP_TYPE_GAMECTLR ? 7 : 2;
+    joystick->naxes = 2;
+    return 0;
 }
 
-/* Function to update the state of a joystick - called as a device poll.
- * This function shouldn't update the joystick structure directly,
- * but instead should call SDL_PrivateJoystick*() to deliver events
- * and update joystick device state.
- */
-void SDL_SYS_JoystickUpdate(SDL_Joystick *joystick)
+// Treat opposing directions as neutral and use SDL's full signed axis range.
+static Sint16 digital_axis( ULONG state, ULONG negative, ULONG positive )
 {
-	ULONG data;
-	int i;
-
-	if(joystick->index<2)
-	{
-		int index;
-		if (joystick->index == 0)index = 1;
-		else index = 0;
-		data=ReadJoyPort(index);
-#if 1
-		if(data&JP_DIRECTION_MASK)
-		{
-
-			if( data & (JPF_JOY_UP|JPF_JOY_DOWN) )
-			{
-
-				if(data&JPF_JOY_DOWN)
-				{
-					if(!(joystick->hwdata->joystate&JPF_JOY_DOWN))
-						SDL_PrivateJoystickAxis(joystick,1,257);
-				}
-				else 
-				{
-					if(!(joystick->hwdata->joystate&JPF_JOY_UP))
-						SDL_PrivateJoystickAxis(joystick,1,-257);
-				}
-			}
-			else
-			 if(joystick->hwdata->joystate&(JPF_JOY_UP|JPF_JOY_DOWN))
-				SDL_PrivateJoystickAxis(joystick,1,0);
-				
-			if( data & (JPF_JOY_LEFT|JPF_JOY_RIGHT) )
-			{
-
-				if(data&JPF_JOY_LEFT)
-				{
-					if(!(joystick->hwdata->joystate&JPF_JOY_LEFT))
-						SDL_PrivateJoystickAxis(joystick,0,-257);
-				}
-				else 
-				{
-					if(!(joystick->hwdata->joystate&JPF_JOY_RIGHT))
-						SDL_PrivateJoystickAxis(joystick,0,257);
-				}
-			}
-			else
-			 if(joystick->hwdata->joystate&(JPF_JOY_LEFT|JPF_JOY_RIGHT))
-				SDL_PrivateJoystickAxis(joystick,0,0);
-	
-		}
-		else
-		{
-			if(joystick->hwdata->joystate&(JPF_JOY_LEFT|JPF_JOY_RIGHT))
-			{
-				SDL_PrivateJoystickAxis(joystick,0,0);
-			}
-			if(joystick->hwdata->joystate&(JPF_JOY_UP|JPF_JOY_DOWN))
-			{
-				SDL_PrivateJoystickAxis(joystick,1,0);
-			}
-		}
-#else
-		if(data&JP_DIRECTION_MASK)
-		{
-			if(data&JPF_JOY_DOWN)
-			{
-				
-				if(!(joystick->hwdata->joystate&JPF_JOY_DOWN))
-					SDL_PrivateJoystickAxis(joystick,1,257);
-			}
-			else if(data&JPF_JOY_UP)
-			{
-				if(!(joystick->hwdata->joystate&JPF_JOY_UP))
-					SDL_PrivateJoystickAxis(joystick,1,-257);
-			}
-			else if(joystick->hwdata->joystate&(JPF_JOY_UP|JPF_JOY_DOWN))
-				SDL_PrivateJoystickAxis(joystick,1,0);
-
-			if(data&JPF_JOY_LEFT)
-			{
-				if(!(joystick->hwdata->joystate&JPF_JOY_LEFT))
-					SDL_PrivateJoystickAxis(joystick,0,-257);
-			}
-			else if(data&JPF_JOY_RIGHT)
-			{
-				if(!(joystick->hwdata->joystate&JPF_JOY_RIGHT))
-					SDL_PrivateJoystickAxis(joystick,0,257);
-			}
-			else if(joystick->hwdata->joystate&(JPF_JOY_LEFT|JPF_JOY_RIGHT))
-				SDL_PrivateJoystickAxis(joystick,0,0);
-		}
-		else if(joystick->hwdata->joystate&(JPF_JOY_LEFT|JPF_JOY_RIGHT))
-		{
-				SDL_PrivateJoystickAxis(joystick,0,0);
-		}
-		else if(joystick->hwdata->joystate&(JPF_JOY_UP|JPF_JOY_DOWN))
-		{
-				SDL_PrivateJoystickAxis(joystick,1,0);
-		}
- #endif
-		for(i=0;i<joystick->nbuttons;i++)
-		{
-			if( (data&joybut[i]) )
-			{
-				if(i==1)
-					data&=(~(joybut[2]));
-
-				if(!(joystick->hwdata->joystate&joybut[i]))
-					SDL_PrivateJoystickButton(joystick,i,SDL_PRESSED);
-			}
-			else if(joystick->hwdata->joystate&joybut[i])
-				SDL_PrivateJoystickButton(joystick,i,SDL_RELEASED);
-		}
-
-		joystick->hwdata->joystate=data;
-	}
-
-	return;
+    ULONG direction = state & (negative | positive);
+    return direction == negative ? -32768 : (direction == positive ? 32767 : 0);
 }
 
-/* Function to close a joystick after use */
-void SDL_SYS_JoystickClose(SDL_Joystick *joystick)
+// Ignore a busy lowlevel.library and never interpret mouse counters as directions.
+void SDL_SYS_JoystickUpdate( SDL_Joystick *joystick )
 {
-	if(joystick->hwdata)
-		free(joystick->hwdata);
-	return;
+    ULONG data = ReadJoyPort( joystick->hwdata->port );
+    ULONG type = data & JP_TYPE_MASK;
+    if ( type == JP_TYPE_NOTAVAIL )
+    {
+        return;
+    }
+    if ( type == JP_TYPE_UNKNOWN && joystick->hwdata->port == 1 )
+    {
+        // Fire can be the first input before a stick moves enough for detection.
+        data &= JPF_BUTTON_RED | JPF_BUTTON_BLUE;
+    }
+    else if ( type != JP_TYPE_GAMECTLR && type != JP_TYPE_JOYSTK )
+    {
+        data = 0;
+    }
+    Sint16 x = digital_axis( data, JPF_JOY_LEFT, JPF_JOY_RIGHT );
+    Sint16 y = digital_axis( data, JPF_JOY_UP, JPF_JOY_DOWN );
+    if ( x != joystick->axes[0] )
+    {
+        SDL_PrivateJoystickAxis( joystick, 0, x );
+    }
+    if ( y != joystick->axes[1] )
+    {
+        SDL_PrivateJoystickAxis( joystick, 1, y );
+    }
+    for ( int i = 0; i < joystick->nbuttons; ++i )
+    {
+        Uint8 state = (i < 2 || type == JP_TYPE_GAMECTLR) && (data & buttons[i]) ? SDL_PRESSED : SDL_RELEASED;
+        if ( state != joystick->buttons[i] )
+        {
+            SDL_PrivateJoystickButton( joystick, i, state );
+        }
+    }
 }
 
-/* Function to perform any system-specific joystick related cleanup */
-
-void SDL_SYS_JoystickQuit(void)
+// Drop the reference to the port owned by the subsystem.
+void SDL_SYS_JoystickClose( SDL_Joystick *joystick )
 {
-	if(LowLevelBase)
-	{
-		CloseLibrary(LowLevelBase);
-		LowLevelBase=NULL;
-		SDL_numjoysticks=0;
-	}
+    joystick->hwdata = NULL;
+}
 
-	return;
+// Release lowlevel.library after all open joysticks have been closed.
+void SDL_SYS_JoystickQuit( void )
+{
+    if ( LowLevelBase )
+    {
+        CloseLibrary( LowLevelBase );
+        LowLevelBase = NULL;
+    }
 }
 

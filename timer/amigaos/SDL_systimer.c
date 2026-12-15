@@ -84,247 +84,198 @@ extern struct ExecBase *SysBase;
 static struct timeval basetime;
 struct Device *TimerBase;
 
-struct Task *OwnerTask;
-struct timerequest *TimerReq[2];         /* Local copy! */
-unsigned long ticks;
+static struct timerequest *clock_request;
+static int registered_quit;
 
-void delete_timer(struct timerequest *tr) {
-	struct MsgPort *tp;
-
-	if ( tr != 0 ) {
-		tp = tr->tr_node.io_Message.mn_ReplyPort;
-
-		if ( tp != 0 ) DeleteMsgPort(tp);
-
-		CloseDevice((struct IORequest *)tr);
-		DeleteIORequest((struct IORequest *)tr);
-	}
-}
-
-struct timerequest *create_timer(ULONG unit) {
-	/* return a pointer to a timer request.  If any problem, return NULL */
-	LONG error;
-	struct MsgPort *timerport;
-	struct timerequest *TimerIO;
-
-	timerport = CreateMsgPort();
-	if ( timerport == NULL )
-		return (NULL);
-
-	TimerIO = (struct timerequest *)
-			CreateIORequest(timerport, sizeof(struct timerequest));
-
-	if ( TimerIO == NULL ) {
-		DeleteMsgPort(timerport);   /* Delete message port */
-		return (NULL);
-	}
-
-	error = 0;
-	error = OpenDevice(TIMERNAME, unit, (struct IORequest *)TimerIO, 0L);
-	//see powersdl source
-
-	//TimerIO->tr_node.io_Device                  = TimerReq[0]->tr_node.io_Device;
-	//TimerIO->tr_node.io_Unit                    = TimerReq[0]->tr_node.io_Unit;
-
-	if ( error != 0 ) {
-		D(bug("Can't open timer device\n"));
-
-		delete_timer(TimerIO);
-		return (NULL);
-	}
-
-	return (TimerIO);
-}
-
-/* more precise timer than AmigaDOS Delay() */
-void wait_for_timer(struct timerequest *tr, struct timeval *tv) {
-	tr->tr_node.io_Command = TR_ADDREQUEST; /* add a new timer request */
-
-	/* structure assignment */
-	tr->tr_time = *tv;
-
-	/* post request to the timer -- will go to sleep till done */
-	DoIO((struct IORequest *)tr);
-}
-
-LONG time_delay(struct timeval *tv, LONG unit) {
-	struct timerequest *tr;
-	/* get a pointer to an initialized timer request block */
-	tr = create_timer(unit);
-
-	/* any nonzero return says timedelay routine didn't work. */
-	if ( tr == NULL )
-		return (-1L);
-
-	wait_for_timer(tr, tv);
-
-	/* deallocate temporary structures */
-	delete_timer(tr);
-	return (0L);
-}
-
-struct timerequest *TimerIO_2;
-struct MsgPort *TimerMP_2;
-
-// Acquire the timer device base.
-static void gettimerbase( void )
+// Free a completed timer request before releasing its reply port.
+void delete_timer( struct timerequest *request )
 {
-	long error;
-	atexit(SDL_Quit);
-	if ( TimerMP_2 = CreateMsgPort()) {
-		if ( TimerIO_2 = (struct timerequest *)CreateIORequest(TimerMP_2, sizeof(struct timerequest))) {
-			/* Open with UNIT_VBLANK, but any unit can be used */
-			if ( !(error = OpenDevice(TIMERNAME, UNIT_MICROHZ, (struct IORequest *)TimerIO_2, 0L))) {
-				/* Issue the command and wait for it to finish, then get the reply */
-				TimerBase = (struct Device *)TimerIO_2->tr_node.io_Device;
-
-				TimerReq[0] = TimerIO_2;
-				TimerReq[1] = TimerIO_2;
-				/* Close the timer device */
-				//CloseDevice((struct IORequest *) TimerIO_2);
-			} else
-				D(bug("Error: Could not open timer device\n"));
-
-			/* Delete the IORequest structure */
-			//DeleteIORequest(TimerIO_2);
-		} else
-			D(bug("Error: Could not create I/O structure\n"));
-
-		/* Delete the port */
-		//DeleteMsgPort(TimerMP_2);
-	}
+    if ( request )
+    {
+        struct MsgPort *port = request->tr_node.io_Message.mn_ReplyPort;
+        CloseDevice( (struct IORequest *)request );
+        DeleteIORequest( (struct IORequest *)request );
+        DeleteMsgPort( port );
+    }
 }
 
-void SDL_StartTicks(void) {
-	if ( !TimerBase )gettimerbase();
-	GetSysTime(&basetime);
+// Create an independent request with a signal owned by the current task.
+struct timerequest *create_timer( ULONG unit )
+{
+    struct MsgPort *port = CreateMsgPort( );
+    if ( !port )
+    {
+        return NULL;
+    }
+    struct timerequest *request = (struct timerequest *)CreateIORequest( port, sizeof( *request ) );
+    if ( request )
+    {
+        if ( OpenDevice( TIMERNAME, unit, (struct IORequest *)request, 0 ) == 0 )
+        {
+            return request;
+        }
+        DeleteIORequest( (struct IORequest *)request );
+    }
+    DeleteMsgPort( port );
+    return NULL;
 }
 
-//#define ECLOCK
-
-Uint32 SDL_GetTicks(void) {
-	struct EClockVal time1;
-	long efreq;
-	long long eval;
-	struct timeval tv;
-	Uint32 ticks;
-
-	if ( !TimerBase )gettimerbase();
-
-#ifndef ECLOCK
-	GetSysTime(&tv);
-	if ( basetime.tv_micro > tv.tv_micro ) {
-		tv.tv_secs--;
-
-		tv.tv_micro += 1000000;
-	}
-
-	ticks = ((tv.tv_secs - basetime.tv_secs) * 1000) + ((tv.tv_micro - basetime.tv_micro) / 1000);
-#else
-	efreq = ReadEClock(&time1);
-	eval = time1.ev_lo;
-	eval +=(time1.ev_hi << 32);
-	ticks = eval /(efreq/1000);
-#endif
-
-	return ticks;
+// Wait for a relative timer.device deadline.
+static void wait_for_timer( struct timerequest *request, Uint32 ms )
+{
+    request->tr_node.io_Command = TR_ADDREQUEST;
+    request->tr_time.tv_secs = ms / 1000;
+    request->tr_time.tv_micro = (ms % 1000) * 1000;
+    DoIO( (struct IORequest *)request );
 }
 
-void SDL_Delay(Uint32 ms) {
-	struct timeval tv;
+// Keep the clock open for a single SDL lifetime.
+void SDL_StartTicks( void )
+{
+    if ( !clock_request )
+    {
+        clock_request = create_timer( UNIT_MICROHZ );
+        if ( !clock_request )
+        {
+            SDL_SetError( "Cannot open timer.device for SDL ticks" );
+            return;
+        }
+        TimerBase = (struct Device *)clock_request->tr_node.io_Device;
+        if ( !registered_quit )
+        {
+            registered_quit = atexit( SDL_Quit ) == 0;
+        }
+    }
+    GetSysTime( &basetime );
+}
 
-	if ( ms == 0 ) return;
+// Return elapsed milliseconds since initialization, including across second boundaries.
+Uint32 SDL_GetTicks( void )
+{
+    struct timeval tv;
+    if ( !clock_request )
+    {
+        SDL_StartTicks( );
+        if ( !clock_request )
+        {
+            return 0;
+        }
+    }
+    GetSysTime( &tv );
+    if ( basetime.tv_micro > tv.tv_micro )
+    {
+        --tv.tv_secs;
+        tv.tv_micro += 1000000;
+    }
+    return (tv.tv_secs - basetime.tv_secs) * 1000 + (tv.tv_micro - basetime.tv_micro) / 1000;
+}
 
-	if ( ms & 0xff000000 ) return; //time to large
-	tv.tv_secs = ms / 1000;
-	tv.tv_micro = (ms % 1000) * 1000;
-
-	time_delay(&tv, UNIT_MICROHZ);
+// Leave the shared clock request idle while other tasks sleep independently.
+void SDL_Delay( Uint32 ms )
+{
+    if ( ms )
+    {
+        struct timerequest *request = create_timer( UNIT_MICROHZ );
+        if ( request )
+        {
+            wait_for_timer( request, ms );
+            delete_timer( request );
+        }
+        else
+        {
+            Delay( ms / 20 + (ms % 20 != 0) );
+        }
+    }
 }
 
 #include "SDL_thread.h"
 
-/* Data to handle a single periodic alarm */
-static int timer_alive = 0;
-static SDL_Thread *timer_thread = NULL;
-struct Device *TimerBase;
+static volatile int timer_alive;
+static SDL_Thread *timer_thread;
 
-int RunTimer(void *unused) {
-	struct timeval tv;
-	struct timerequest *tr;
-	unsigned long threadid;
-	D(bug("SYSTimer: Entering RunTimer loop..."));
-	threadid = SDL_ThreadID();
-	SetTaskPri(threadid, 4);
-
-	/* get a pointer to an initialized timer request block */
-	tr = create_timer(UNIT_MICROHZ);
-
-	/* any nonzero return says timedelay routine didn't work. */
-	if ( tr == NULL )
-		return (-1L);
-
-	/* deallocate temporary structures */
-
-	while ( timer_alive ) {
-		ULONG running = SDL_timer_running;
-
-		tv.tv_secs = 0;
-		tv.tv_micro = 4000;
-
-		wait_for_timer(tr, &tv);
-		//time_delay(&tv, UNIT_MICROHZ );
-
-		if ( running ) SDL_ThreadedTimerCheck();
-
-	}
-
-	D(bug("SYSTimer: EXITING RunTimer loop..."));
-
-	delete_timer(tr);
-	return 0;
-}
-
-/* This is only called if the event thread is not running */
-int SDL_SYS_TimerInit(void) {
-	D(bug("Creating thread for the timer (NOITIMER)...\n"));
-
-	timer_alive = 1;
-	timer_thread = SDL_CreateThread(RunTimer, NULL);
-	if ( timer_thread == NULL ) {
-		D(bug("Thread creation failed...\n"));
-
-		return (-1);
-	}
-
-	return (SDL_SetTimerThreaded(1));
-}
-
-void SDL_SYS_TimerQuit(void) {
-	timer_alive = 0;
-	if ( timer_thread ) {
-		SDL_WaitThread(timer_thread, NULL);
-		timer_thread = NULL;
-	}
-
-	D(bug("SYS_TimerQuit\n"));
-}
-
-void amiga_quit_timer(void) //called at end of sdl program from sdl.c
+// The reply port must belong to this worker. Publish device failure at startup.
+static int RunTimer( void *ready )
 {
-	if ( TimerIO_2 ) {
-		CloseDevice((struct IORequest *)TimerIO_2);
-		DeleteIORequest(TimerIO_2);
-		DeleteMsgPort(TimerMP_2);
-		TimerIO_2 = 0;
-	}
+    struct timerequest *request = create_timer( UNIT_MICROHZ );
+    if ( !request )
+    {
+        timer_alive = 0;
+    }
+    SDL_SemPost( (SDL_sem *)ready );
+    if ( !request )
+    {
+        return -1;
+    }
+    SetTaskPri( FindTask( NULL ), 4 );
+    while ( timer_alive )
+    {
+        wait_for_timer( request, 4 );
+        if ( timer_alive && SDL_timer_running )
+        {
+            SDL_ThreadedTimerCheck( );
+        }
+    }
+    delete_timer( request );
+    return 0;
 }
 
-int SDL_SYS_StartTimer(void) {
-	SDL_SetError("Internal logic error: AmigaOS uses threaded timer");
-	return -1;
+// Wait for the worker's own timer.device request before accepting callbacks.
+int SDL_SYS_TimerInit( void )
+{
+    SDL_sem *ready = SDL_CreateSemaphore( 0 );
+    if ( !ready )
+    {
+        return -1;
+    }
+    timer_alive = 1;
+    timer_thread = SDL_CreateThread( RunTimer, ready );
+    if ( !timer_thread )
+    {
+        timer_alive = 0;
+        SDL_DestroySemaphore( ready );
+        return -1;
+    }
+    int result = SDL_SemWait( ready );
+    if ( result < 0 || !timer_alive )
+    {
+        timer_alive = 0;
+        SDL_WaitThread( timer_thread, NULL );
+        timer_thread = NULL;
+        SDL_DestroySemaphore( ready );
+        SDL_SetError( "Timer worker initialization failed" );
+        return -1;
+    }
+    SDL_DestroySemaphore( ready );
+    return SDL_SetTimerThreaded( 1 );
 }
 
-void SDL_SYS_StopTimer(void) {
-	return;
+// Join the worker before destroying callback storage.
+void SDL_SYS_TimerQuit( void )
+{
+    timer_alive = 0;
+    if ( timer_thread )
+    {
+        SDL_WaitThread( timer_thread, NULL );
+        timer_thread = NULL;
+    }
+}
+
+// Invalidate the device base so a later SDL_Init reopens the clock.
+void amiga_quit_timer( void )
+{
+    delete_timer( clock_request );
+    clock_request = NULL;
+    TimerBase = NULL;
+}
+
+// This backend always uses the threaded scheduler.
+int SDL_SYS_StartTimer( void )
+{
+    SDL_SetError( "Internal logic error: AmigaOS uses threaded timer" );
+    return -1;
+}
+
+// No separate non-threaded alarm needs cancellation.
+void SDL_SYS_StopTimer( void )
+{
 }

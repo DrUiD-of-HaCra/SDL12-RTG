@@ -119,9 +119,11 @@ static int SDLCALL SDL_GobbleEvents(void *unused)
 
 		/* Give up the CPU for the rest of our timeslice */
 		SDL_EventLock.safe = 1;
+#ifndef SDL_CLASSIC_RTG
 		if ( SDL_timer_running ) {
 			SDL_ThreadedTimerCheck();
 		}
+#endif
 		SDL_Delay(1);
 
 		/* Check for event locking.
@@ -136,7 +138,9 @@ static int SDLCALL SDL_GobbleEvents(void *unused)
 		SDL_EventLock.safe = 0;
 		SDL_mutexV(SDL_EventLock.lock);
 	}
+#ifndef SDL_CLASSIC_RTG
 	SDL_SetTimerThreaded(0);
+#endif
 	event_thread = 0;
 	return(0);
 }
@@ -167,8 +171,10 @@ static int SDL_StartEventThread(Uint32 flags)
 		}
 		SDL_EventLock.safe = 0;
 
+#ifndef SDL_CLASSIC_RTG
 		/* The event thread will handle timers too */
 		SDL_SetTimerThreaded(2);
+#endif
 #if (defined(__WIN32__) && !defined(_WIN32_WCE)) && !defined(HAVE_LIBC) && !defined(__SYMBIAN32__)
 #undef SDL_CreateThread
 		SDL_EventThread = SDL_CreateThread(SDL_GobbleEvents, NULL, NULL, NULL);

@@ -1,0 +1,3 @@
+PASS iconv conversion, buffer bounds, errors and client free
+PASS relative motion, focus, window recreation and fullscreen
+PASS grab and iconv client completed

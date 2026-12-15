@@ -31,6 +31,7 @@ static char rcsid =
 //#include "SDL_events_c.h"
 //#include "SDL_cursor_c.h"
 #include "SDL_amigamouse_c.h"
+#include "SDL_cgxwm_c.h"
 
 
 #include <devices/input.h>
@@ -125,6 +126,13 @@ void amiga_WarpWMCursor( _THIS, Uint16 x, Uint16 y )
         SDL_Unlock_EventThread( );
         return;
     }
+    if ( CGX_RelativeMouse( this ) )
+    {
+        CGX_PumpMotion( this );
+        SDL_PrivateMouseMotion( 0, 0, x, y );
+        SDL_Unlock_EventThread( );
+        return;
+    }
     struct MsgPort *port = CreateMsgPort( );
     struct IOStdReq *request = port ? CreateIORequest( port, sizeof( *request ) ) : NULL;
     if ( request && OpenDevice( "input.device", 0, (struct IORequest *)request, 0 ) == 0 )
@@ -165,42 +173,11 @@ void amiga_WarpWMCursor( _THIS, Uint16 x, Uint16 y )
     }
     SDL_Unlock_EventThread( );
 }
-/* Check to see if we need to enter or leave mouse relative mode */
-void amiga_CheckMouseMode(_THIS) {
-	/* If the mouse is hidden and input is grabbed, we use relative mode */
-#if 0
-	SDL_Lock_EventThread();
-	if ( !(SDL_cursorstate & CURSOR_VISIBLE) &&
-		 (this->input_grab != SDL_GRAB_OFF) ) {
-		mouse_relative = 1;
-		X11_EnableDGAMouse(this);
-		if ( ! (using_dga & DGA_MOUSE) ) {
-			char *use_mouse_accel;
 
-			SDL_GetMouseState(&mouse_last.x, &mouse_last.y);
-			/* Use as raw mouse mickeys as possible */
-			XGetPointerControl(SDL_Display,
-						&mouse_accel.numerator,
-						&mouse_accel.denominator,
-						&mouse_accel.threshold);
-			use_mouse_accel = getenv("SDL_VIDEO_X11_MOUSEACCEL");
-			if ( use_mouse_accel ) {
-				SetMouseAccel(this, use_mouse_accel);
-			}
-		}
-	} else {
-		if ( mouse_relative ) {
-			if ( using_dga & DGA_MOUSE ) {
-				X11_DisableDGAMouse(this);
-			} else {
-				XChangePointerControl(SDL_Display, True, True,
-						mouse_accel.numerator,
-						mouse_accel.denominator,
-						mouse_accel.threshold);
-			}
-			mouse_relative = 0;
-		}
-	}
-	SDL_Unlock_EventThread();
-#endif
+// Apply cursor visibility to the active grab without moving the system pointer.
+void amiga_CheckMouseMode( _THIS )
+{
+    SDL_Lock_EventThread( );
+    CGX_ResetMotion( this );
+    SDL_Unlock_EventThread( );
 }

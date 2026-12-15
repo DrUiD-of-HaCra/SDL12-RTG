@@ -57,6 +57,15 @@ void CGX_QuitIcon( _THIS );
 // Change pointer confinement for the current CGX window.
 extern SDL_GrabMode CGX_GrabInput( _THIS, SDL_GrabMode mode );
 
+// Synchronize the handler with the cursor and forget pending motion.
+void CGX_ResetMotion( _THIS );
+
+// Check whether the handler owns pointer motion.
+int CGX_RelativeMouse( _THIS );
+
+// Deliver raw motion from the input handler.
+void CGX_PumpMotion( _THIS );
+
 extern int CGX_GetWMInfo(_THIS,
 SDL_SysWMinfo *info
 );

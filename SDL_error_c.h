@@ -53,6 +53,8 @@ typedef struct SDL_error {
 		double value_f;
 		char buf[ERR_MAX_STRLEN];
 	} args[ERR_MAX_ARGS];
+    /* Keep the returned text valid across SDL_GetError calls in other tasks. */
+    char message[1024];
 } SDL_error;
 
 #endif /* _SDL_error_c_h */

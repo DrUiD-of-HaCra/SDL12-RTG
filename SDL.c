@@ -89,6 +89,9 @@ extern void SDL_CDROMQuit(void);
 #endif
 #if !SDL_TIMERS_DISABLED
 extern void SDL_StartTicks(void);
+
+// Release the Amiga clock when the last SDL subsystem has stopped.
+extern void amiga_quit_timer( void );
 extern int  SDL_TimerInit(void);
 extern void SDL_TimerQuit(void);
 #endif
@@ -310,7 +313,8 @@ void SDL_Quit(void)
   printf("[SDL_Quit] : Returning!\n"); fflush(stdout);
 #endif
     
-    amiga_quit_timer();  //amigaos add
+    amiga_quit_timer( );
+    ticks_started = 0;
 }
 
 /* Return the library version number */

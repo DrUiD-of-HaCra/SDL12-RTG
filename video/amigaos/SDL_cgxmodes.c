@@ -42,8 +42,8 @@ static char rcsid =
 
 #include "../../mydebug.h"
 
-#ifdef AROS
 #include "SDL_cgximage_c.h"
+#ifdef AROS
 #include <stdlib.h>
 #endif
 

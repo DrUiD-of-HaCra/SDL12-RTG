@@ -47,17 +47,22 @@ static char rcsid =
 #include <stdlib.h>
 #endif
 
-typedef struct {
-	int (*func)(void *);
+#include "SDL_amigathread.h"
 
-	void *data;
-	SDL_Thread *info;
-
-	struct Task *wait;
-#ifdef SHARED_LIB
-	APTR LibBase;
+// Notify the actual joiner. On classic DOS the process is returning for good.
+// Keep it unscheduled until it has left the client's code and A4 trampoline.
+static void finish_thread( thread_args *args )
+{
+    Forbid( );
+    args->finished = 1;
+    if ( args->joiner && args->join_mask )
+    {
+        Signal( args->joiner, args->join_mask );
+    }
+#ifndef SDL_CLASSIC_RTG
+    Permit( );
 #endif
-} thread_args;
+}
 
 #ifndef MORPHOS
 
@@ -65,9 +70,9 @@ typedef struct {
 __saveds __asm Uint32 RunThread(register __a0 char *args )
 #elif defined(__PPC__) || defined(AROS)
 Uint32 RunThread(char *)
-#elif defined(SDL_RTG_SHARED)
+#elif defined(SDL_CLASSIC_RTG)
 
-// Enter the worker after the DOS trampoline restores this client's data base.
+// DOS passes the argument string in A0. The resident trampoline also restores A4.
 Uint32 RunThread( char *p1 )
 #elif !defined(SHARED_LIB)
 Uint32 __saveds
@@ -86,7 +91,7 @@ Uint32 RunThread(char * p1)
 #ifdef WARPOS
 	thread_args *data=(thread_args *)args;
 #else
-	thread_args *data = (thread_args *)atol(args);
+    thread_args *data = (thread_args *)strtoul( args, NULL, 10 );
 #endif
 
 #else /* SHARED_LIB */
@@ -121,20 +126,19 @@ Uint32 RunThread(char * p1)
 			ix_CreateChildData(Father, 0);
 			SDL_RunThread(data);
 			CloseLibrary(ixemulbase);
-			Signal(Father, SIGBREAKF_CTRL_F);
-
-
 		}
+        else
+        {
+            Signal( Father, data->start_mask );
+        }
 	}
 #else
 	{
 	SDL_RunThread(data);
-	D(bug("Thread exited, signaling father (%lx)...\n",Father));
-	Signal(Father,SIGBREAKF_CTRL_F);
-	D(bug("Thread with data %lx ended\n",data));
 	}
 #endif
 
+    finish_thread( data );
 	return (0);
 }
 
@@ -152,7 +156,7 @@ Uint32 RunTheThread(void)
 
 	SDL_RunThread(data);
 
-	Signal(Father,SIGBREAKF_CTRL_F);
+    finish_thread( data );
 	D(bug("Thread with data %lx ended\n",data));
 	return(0);
 }
@@ -193,7 +197,7 @@ int SDL_SYS_CreateThread(SDL_Thread *thread, void *args) {
     __asm( "move.l a4,%0" : "=r"( dataBase ) );
     sprintf( buffer, "%lu %lu", (ULONG)dataBase, (ULONG)args );
 #else
-	sprintf(buffer, "%ld", args);
+    sprintf( buffer, "%lu", (ULONG)args );
 #endif
 
 
@@ -256,44 +260,44 @@ Uint32 SDL_ThreadID(void) {
 	return ((Uint32)FindTask(NULL));
 }
 
-void SDL_SYS_WaitThread(SDL_Thread *thread) {
 
-
-	struct Node *n;
-	int found;
-	SetSignal(0L, SIGBREAKF_CTRL_F);
-	for ( ;; ) {
-		struct List *t;
-		found = 0;
-		Disable();
-		t = &SysBase->TaskWait;
-		for ( n = t->lh_Head;
-			  n;
-			  n = n->ln_Succ )
-			if ( thread->handle == n )found = 1;
-		t = &SysBase->TaskReady;
-
-		for ( n = t->lh_Head;
-			  n;
-			  n = n->ln_Succ )
-			if ( thread->handle == n )found = 1;
-		if ( FindTask(0) == n )found = 1;
-		Enable();
-
-
-		if ( !found ) //check if the task is here
-		{
-
-			return;
-
-			//SetSignal(0L,SIGBREAKF_CTRL_F);
-			//Wait(SIGBREAKF_CTRL_F|SIGBREAKF_CTRL_C);
-
-		}
-		Delay(2);
-	}
+// Register the joining task atomically with respect to the worker's exit.
+void SDL_SYS_WaitThread( SDL_Thread *thread )
+{
+    thread_args *args = thread->data;
+    LONG bit = AllocSignal( -1 );
+    Forbid( );
+    if ( !args->finished )
+    {
+        args->joiner = FindTask( NULL );
+        args->join_mask = bit < 0 ? 0 : 1UL << bit;
+    }
+    Permit( );
+    while ( !args->finished )
+    {
+        if ( bit < 0 )
+        {
+            Delay( 1 );
+        }
+        else
+        {
+            Wait( args->join_mask );
+        }
+    }
+    if ( bit >= 0 )
+    {
+        FreeSignal( bit );
+    }
 }
 
-void SDL_SYS_KillThread(SDL_Thread *thread) {
-	Signal((struct Task *)thread->handle, SIGBREAKF_CTRL_C);
+// A completed worker's old task address may already belong to another process.
+void SDL_SYS_KillThread( SDL_Thread *thread )
+{
+    thread_args *args = thread->data;
+    Forbid( );
+    if ( !args->finished && thread->handle != FindTask( NULL ) )
+    {
+        Signal( thread->handle, SIGBREAKF_CTRL_C );
+    }
+    Permit( );
 }

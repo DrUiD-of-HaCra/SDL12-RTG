@@ -51,7 +51,9 @@ int SDL_JoystickInit(void)
 		arraylen = (status+1)*sizeof(*SDL_joysticks);
 		SDL_joysticks = (SDL_Joystick **)SDL_malloc(arraylen);
 		if ( SDL_joysticks == NULL ) {
-			SDL_numjoysticks = 0;
+            SDL_SYS_JoystickQuit( );
+            SDL_OutOfMemory( );
+            return -1;
 		} else {
 			SDL_memset(SDL_joysticks, 0, arraylen);
 			SDL_numjoysticks = status;
@@ -141,7 +143,7 @@ SDL_Joystick *SDL_JoystickOpen(int device_index)
 			  || ((joystick->nbuttons > 0) && !joystick->buttons)) {
 				SDL_OutOfMemory();
 				SDL_JoystickClose(joystick);
-				joystick = NULL;
+                return NULL;
 			}
 			if ( joystick->axes ) {
 				SDL_memset(joystick->axes, 0,
@@ -180,6 +182,10 @@ int SDL_JoystickOpened(int device_index)
 {
 	int i, opened;
 
+    if ( device_index < 0 || device_index >= SDL_numjoysticks )
+    {
+        return 0;
+    }
 	opened = 0;
 	for ( i=0; SDL_joysticks[i]; ++i ) {
 		if ( SDL_joysticks[i]->index == (Uint8)device_index ) {
@@ -271,7 +277,7 @@ Sint16 SDL_JoystickGetAxis(SDL_Joystick *joystick, int axis)
 	if ( ! ValidJoystick(&joystick) ) {
 		return(0);
 	}
-	if ( axis < joystick->naxes ) {
+	if ( axis >= 0 && axis < joystick->naxes ) {
 		state = joystick->axes[axis];
 	} else {
 		SDL_SetError("Joystick only has %d axes", joystick->naxes);
@@ -290,7 +296,7 @@ Uint8 SDL_JoystickGetHat(SDL_Joystick *joystick, int hat)
 	if ( ! ValidJoystick(&joystick) ) {
 		return(0);
 	}
-	if ( hat < joystick->nhats ) {
+	if ( hat >= 0 && hat < joystick->nhats ) {
 		state = joystick->hats[hat];
 	} else {
 		SDL_SetError("Joystick only has %d hats", joystick->nhats);
@@ -311,7 +317,7 @@ int SDL_JoystickGetBall(SDL_Joystick *joystick, int ball, int *dx, int *dy)
 	}
 
 	retval = 0;
-	if ( ball < joystick->nballs ) {
+	if ( ball >= 0 && ball < joystick->nballs ) {
 		if ( dx ) {
 			*dx = joystick->balls[ball].dx;
 		}
@@ -337,7 +343,7 @@ Uint8 SDL_JoystickGetButton(SDL_Joystick *joystick, int button)
 	if ( ! ValidJoystick(&joystick) ) {
 		return(0);
 	}
-	if ( button < joystick->nbuttons ) {
+	if ( button >= 0 && button < joystick->nbuttons ) {
 		state = joystick->buttons[button];
 	} else {
 		SDL_SetError("Joystick only has %d buttons",joystick->nbuttons);
@@ -373,8 +379,12 @@ void SDL_JoystickClose(SDL_Joystick *joystick)
 	/* Remove joystick from list */
 	for ( i=0; SDL_joysticks[i]; ++i ) {
 		if ( joystick == SDL_joysticks[i] ) {
-			SDL_memcpy(&SDL_joysticks[i], &SDL_joysticks[i+1],
-			       (SDL_numjoysticks-i)*sizeof(joystick));
+            do
+            {
+                SDL_joysticks[i] = SDL_joysticks[i + 1];
+                ++i;
+            }
+            while ( SDL_joysticks[i - 1] );
 			break;
 		}
 	}
@@ -405,6 +415,11 @@ void SDL_JoystickQuit(void)
 	SDL_numjoysticks = 0;
 	SDL_Unlock_EventThread();
 
+    while ( SDL_joysticks && SDL_joysticks[0] )
+    {
+        SDL_joysticks[0]->ref_count = 1;
+        SDL_JoystickClose( SDL_joysticks[0] );
+    }
 	/* Quit the joystick setup */
 	SDL_SYS_JoystickQuit();
 	if ( SDL_joysticks ) {
@@ -536,7 +551,7 @@ void SDL_JoystickUpdate(void)
 {
 	int i;
 
-	for ( i=0; SDL_joysticks[i]; ++i ) {
+	for ( i=0; SDL_joysticks && SDL_joysticks[i]; ++i ) {
 		SDL_SYS_JoystickUpdate(SDL_joysticks[i]);
 	}
 }
