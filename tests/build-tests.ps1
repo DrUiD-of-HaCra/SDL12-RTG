@@ -47,6 +47,14 @@ if ( $LASTEXITCODE -ne 0 )
 }
 foreach ( $kind in $libraries.Keys )
 {
+    foreach ( $name in @( 'ahi', 'ahi-bench' ) )
+    {
+        & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\$name.c" -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H "-I$fork\include" $libraries[$kind] -lm -o "$PSScriptRoot\bin\$name-$kind"
+        if ( $LASTEXITCODE -ne 0 )
+        {
+            throw "AHI client build failed for $name ($kind)"
+        }
+    }
     & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\thread-timer.c" -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H "-I$fork\include" $libraries[$kind] -lm -o "$PSScriptRoot\bin\thread-timer-$kind"
     if ( $LASTEXITCODE -ne 0 )
     {

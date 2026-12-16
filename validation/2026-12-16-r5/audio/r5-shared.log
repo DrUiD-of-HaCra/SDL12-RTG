@@ -1,0 +1,5 @@
+open_ms=67 close_ms=4 callbacks=16 mix4096_ms=200
+open_ms=68 close_ms=0 callbacks=15 mix4096_ms=203
+open_ms=70 close_ms=0 callbacks=16 mix4096_ms=214
+open_ms=59 close_ms=0 callbacks=16 mix4096_ms=212
+open_ms=62 close_ms=0 callbacks=16 mix4096_ms=197

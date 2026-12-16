@@ -1,0 +1,8 @@
+opening 2 channels
+open=32 ms callbacks=15 close=5 ms
+opening 2 channels
+open=70 ms callbacks=15 close=0 ms
+opening 2 channels
+open=66 ms callbacks=15 close=0 ms
+opening 4 channels
+error after 35 ms: AHI supports mono or stereo only

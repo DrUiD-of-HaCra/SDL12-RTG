@@ -1,0 +1,4 @@
+Native joystick ports=1
+Port 2 CD32 Joypad buttons=7
+Native axes=32767,-32768 button mask=6
+PASS joystick

@@ -31,20 +31,25 @@ static char rcsid =
 
 #include "SDL_endian.h"
 #include "SDL_audio.h"
+#include "SDL_error.h"
 #include "../SDL_audiomem.h"
 #include "../SDL_audio_c.h"
 #include "SDL_ahiaudio.h"
 
-/* Audio driver functions */
-static int AHI_OpenAudio(_THIS, SDL_AudioSpec *spec);
+// Set up playback for the requested format.
+static int AHI_OpenAudio( _THIS, SDL_AudioSpec *spec );
 
-static void AHI_WaitAudio(_THIS);
+// Wait for the next buffer.
+static void AHI_WaitAudio( _THIS );
 
-static void AHI_PlayAudio(_THIS);
+// Submit the current buffer.
+static void AHI_PlayAudio( _THIS );
 
-static Uint8 *AHI_GetAudioBuf(_THIS);
+// Get the current buffer.
+static Uint8 *AHI_GetAudioBuf( _THIS );
 
-static void AHI_CloseAudio(_THIS);
+// Release AHI resources.
+static void AHI_CloseAudio( _THIS );
 
 #ifndef __SASC
 #define mymalloc(x) AllocVec(x, MEMF_PUBLIC)
@@ -123,211 +128,286 @@ AudioBootStrap AHI_bootstrap = {
 		"AHI", Audio_Available, Audio_CreateDevice
 };
 
-void static AHI_WaitAudio(_THIS) {
-	if ( !CheckIO((struct IORequest *)audio_req[current_buffer])) {
-		WaitIO((struct IORequest *)audio_req[current_buffer]);
-		//		AbortIO((struct IORequest *)audio_req[current_buffer]);
-	}
+// Wait only for a buffer that has actually been submitted. The same port
+// signal also wakes us when SDL_CloseAudio requests shutdown.
+static void AHI_WaitAudio( _THIS )
+{
+    int slot = current_buffer;
+    struct IORequest *io = (struct IORequest *)audio_req[slot];
+    if ( !this->hidden->pending[slot] )
+    {
+        return;
+    }
+    while ( this->enabled && !CheckIO( io ) )
+    {
+        Wait( 1UL << audio_port->mp_SigBit );
+    }
+    if ( this->enabled )
+    {
+        WaitIO( io );
+        this->hidden->pending[slot] = 0;
+    }
 }
 
-static void AHI_PlayAudio(_THIS) {
-	if ( playing > 1 )
-		WaitIO((struct IORequest *)audio_req[current_buffer]);
-
-	/* Write the audio data out */
-	audio_req[current_buffer]->ahir_Std.io_Message.mn_Node.ln_Pri = 60;
-	audio_req[current_buffer]->ahir_Std.io_Data = mixbuf[current_buffer];
-	audio_req[current_buffer]->ahir_Std.io_Length = this->hidden->size;
-	audio_req[current_buffer]->ahir_Std.io_Offset = 0;
-	audio_req[current_buffer]->ahir_Std.io_Command = CMD_WRITE;
-	audio_req[current_buffer]->ahir_Frequency = this->hidden->freq;
-	audio_req[current_buffer]->ahir_Volume = 0x10000;
-	audio_req[current_buffer]->ahir_Type = this->hidden->type;
-	audio_req[current_buffer]->ahir_Position = 0x8000;
-	audio_req[current_buffer]->ahir_Link = (playing > 0 ? audio_req[current_buffer ^ 1] : NULL);
-
-	SendIO((struct IORequest *)audio_req[current_buffer]);
-	current_buffer ^= 1;
-
-	playing++;
+// Stop the mixer even if it is waiting for a long buffer. Only the worker
+// owns the reply port and may collect or abort AHI requests.
+void SDL_AHI_Stop( _THIS )
+{
+    Forbid( );
+    this->enabled = 0;
+    if ( this->opened && audio_port )
+    {
+        Signal( audio_port->mp_SigTask, 1UL << audio_port->mp_SigBit );
+    }
+    Permit( );
 }
 
-static Uint8 *AHI_GetAudioBuf(_THIS) {
-	return (mixbuf[current_buffer]);
+// Link each new request to the previous buffer until it has been collected.
+static void AHI_PlayAudio( _THIS )
+{
+    int slot = current_buffer;
+    int previous = slot ^ 1;
+    struct AHIRequest *req = audio_req[slot];
+
+    req->ahir_Std.io_Message.mn_Node.ln_Pri = 60;
+    req->ahir_Std.io_Data = mixbuf[slot];
+    req->ahir_Std.io_Length = this->spec.size;
+    req->ahir_Std.io_Offset = 0;
+    req->ahir_Std.io_Command = CMD_WRITE;
+    req->ahir_Frequency = this->spec.freq;
+    req->ahir_Volume = 0x10000;
+    req->ahir_Type = this->hidden->type;
+    req->ahir_Position = 0x8000;
+    req->ahir_Link = this->hidden->pending[previous] ? audio_req[previous] : NULL;
+    SendIO( (struct IORequest *)req );
+    this->hidden->pending[slot] = 1;
+    current_buffer = previous;
 }
 
-static void AHI_CloseAudio(_THIS) {
-	D(bug("Closing audio...\n"));
-
-	if ( audio_req[0] ) {
-		if ( audio_req[1] && playing > 1 ) {
-			D(bug("Break req[1]...\n"));
-
-			AbortIO((struct IORequest *)audio_req[1]);
-			WaitIO((struct IORequest *)audio_req[1]);
-		}
-
-		D(bug("Break req[0]...\n"));
-
-		AbortIO((struct IORequest *)audio_req[0]);
-		WaitIO((struct IORequest *)audio_req[0]);
-
-		if ( audio_req[1] && playing > 1 ) {
-			D(bug("Break AGAIN req[1]...\n"));
-			AbortIO((struct IORequest *)audio_req[1]);
-			WaitIO((struct IORequest *)audio_req[1]);
-		}
-		// Double abort to be sure to break the dbuffering process.
-
-		D(bug("Reqs breaked, closing device...\n"));
-		CloseDevice((struct IORequest *)audio_req[0]);
-		D(bug("Device closed, freeing memory...\n"));
-		myfree(audio_req[1]);
-		D(bug("Memory freed, deleting IOReq...\n"));
-		DeleteIORequest((struct IORequest *)audio_req[0]);
-		audio_req[0] = audio_req[1] = NULL;
-
-		Delay(3); // wait 60 ms to be safe
-	}
-
-	playing = 0;
-
-	D(bug("Freeing mixbuf[0]...\n"));
-	if ( mixbuf[0] != NULL ) {
-		myfree(mixbuf[0]);
-		//		SDL_FreeAudioMem(mixbuf[0]);
-		mixbuf[0] = NULL;
-	}
-
-	D(bug("Freeing mixbuf[1]...\n"));
-	if ( mixbuf[1] != NULL ) {
-		myfree(mixbuf[1]);
-		//		SDL_FreeAudioMem(mixbuf[1]);
-		mixbuf[1] = NULL;
-	}
-
-	D(bug("Freeing audio_port...\n"));
-
-	if ( audio_port != NULL ) {
-		DeleteMsgPort(audio_port);
-		audio_port = NULL;
-	}
-	D(bug("...done!\n"));
+// Return the buffer released by the last wait.
+static Uint8 *AHI_GetAudioBuf( _THIS )
+{
+    return mixbuf[current_buffer];
 }
 
-static int AHI_OpenAudio(_THIS, SDL_AudioSpec *spec) {
-	D(bug("AHI opening...\n"));
+// Cancel outstanding writes before releasing either member of a linked pair.
+// This also unwinds partially constructed devices on every open failure.
+static void AHI_CloseAudio( _THIS )
+{
+    for ( int i = 0; i < 2; ++i )
+    {
+        int slot = current_buffer ^ 1 ^ i;
+        struct IORequest *io = (struct IORequest *)audio_req[slot];
+        if ( this->hidden->pending[slot] && !CheckIO( io ) )
+        {
+            AbortIO( io );
+        }
+    }
+    for ( int slot = 0; slot < 2; ++slot )
+    {
+        if ( this->hidden->pending[slot] )
+        {
+            WaitIO( (struct IORequest *)audio_req[slot] );
+            this->hidden->pending[slot] = 0;
+        }
+    }
+    if ( this->hidden->device_open )
+    {
+        CloseDevice( (struct IORequest *)audio_req[0] );
+        this->hidden->device_open = 0;
+    }
+    if ( audio_req[1] )
+    {
+        myfree( audio_req[1] );
+        audio_req[1] = NULL;
+    }
+    if ( audio_req[0] )
+    {
+        DeleteIORequest( (struct IORequest *)audio_req[0] );
+        audio_req[0] = NULL;
+    }
+    for ( int slot = 0; slot < 2; ++slot )
+    {
+        if ( mixbuf[slot] )
+        {
+            myfree( mixbuf[slot] );
+            mixbuf[slot] = NULL;
+        }
+    }
+    if ( audio_port )
+    {
+        DeleteMsgPort( audio_port );
+        audio_port = NULL;
+    }
+}
 
-	/*    if (spec->channels > 2)
-	{
-		D(bug("More than 2 channels not currently supported, forcing conversion...\n"));
-		spec->channels = 2;
-	}
-	*/
+// Open and own the port, device, requests and buffers in the mixing task.
+static int AHI_OpenAudio( _THIS, SDL_AudioSpec *spec )
+{
+    if ( spec->channels != 1 && spec->channels != 2 )
+    {
+        SDL_SetError( "AHI supports mono or stereo only" );
+        return -1;
+    }
+    switch ( spec->format )
+    {
+        case AUDIO_U8:
+        case AUDIO_S8:
+            spec->format = AUDIO_S8;
+            this->hidden->type = spec->channels == 1 ? AHIST_M8S : AHIST_S8S;
+            break;
 
-	/* Determine the audio parameters from the AudioSpec */
-	switch ( spec->format & 0xFF ) {
-		case 8: {
-			/* Signed 8 bit audio data */
-			D(bug("Samples a 8 bit...\n"));
-			spec->format = AUDIO_S8;
-			this->hidden->bytespersample = 1;
-			if ( spec->channels < 2 )
-				this->hidden->type = AHIST_M8S;
-			else
-				this->hidden->type = AHIST_S8S;
-		}
-			break;
+        case AUDIO_U16LSB:
+        case AUDIO_U16MSB:
+        case AUDIO_S16LSB:
+        case AUDIO_S16MSB:
+            spec->format = AUDIO_S16MSB;
+            this->hidden->type = spec->channels == 1 ? AHIST_M16S : AHIST_S16S;
+            break;
 
-		case 16: { /* Signed 16 bit audio data */
-			D(bug("Samples a 16 bit...\n"));
-			spec->format = AUDIO_S16MSB;
-			this->hidden->bytespersample = 2;
-			if ( spec->channels < 2 )
-				this->hidden->type = AHIST_M16S;
-			else
-				this->hidden->type = AHIST_S16S;
-		}
-			break;
+        default:
+            SDL_SetError( "Unsupported AHI audio format" );
+            return -1;
+    }
+    SDL_CalculateAudioSpec( spec );
+    audio_port = CreateMsgPort( );
+    if ( !audio_port )
+    {
+        SDL_SetError( "Unable to create AHI reply port" );
+        return -1;
+    }
+    audio_req[0] = (struct AHIRequest *)CreateIORequest( audio_port, sizeof( struct AHIRequest ) );
+    if ( !audio_req[0] )
+    {
+        SDL_SetError( "Unable to create AHI request" );
+        goto failed;
+    }
+    audio_req[0]->ahir_Version = 4;
+    if ( OpenDevice( AHINAME, 0, (struct IORequest *)audio_req[0], 0 ) )
+    {
+        SDL_SetError( "Unable to open ahi.device unit 0" );
+        goto failed;
+    }
+    this->hidden->device_open = 1;
+    audio_req[1] = mymalloc( sizeof( struct AHIRequest ) );
+    mixbuf[0] = mymalloc( spec->size );
+    mixbuf[1] = mymalloc( spec->size );
+    if ( !audio_req[1] || !mixbuf[0] || !mixbuf[1] )
+    {
+        SDL_OutOfMemory( );
+        goto failed;
+    }
+    *audio_req[1] = *audio_req[0];
+    current_buffer = 0;
+    return 0;
 
-		default: {
-			SDL_SetError("Unsupported audio format");
-			return (-1);
-		}
-	}
+failed:
+    AHI_CloseAudio( this );
+    return -1;
+}
 
-	if ( spec->channels != 1 && spec->channels != 2 ) {
-		D(bug("Wrong channel number!\n"));
-		SDL_SetError("Channel number non supported");
-		return -1;
-	}
+struct AudioStart
+{
+    SDL_AudioDevice *device;
+    struct Task *caller;
+    ULONG mask;
+    int result;
+    char error[128];
+};
 
-	D(bug("Before CalculateAudioSpec\n"));
-	/* Update the fragment size as size in bytes */
-	SDL_CalculateAudioSpec(spec);
+// Open the device in the task that owns its reply port. The caller keeps
+// the mixer locked until the converter is ready or startup is cancelled.
+int SDL_RunAudio( void *data )
+{
+    struct AudioStart *start = data;
+    SDL_AudioDevice *audio = start->device;
+    audio->threadid = SDL_ThreadID( );
+    start->result = audio->OpenAudio( audio, &audio->spec );
+    if ( start->result < 0 )
+    {
+        strncpy( start->error, SDL_GetError( ), sizeof( start->error ) - 1 );
+        Signal( start->caller, start->mask );
+        return -1;
+    }
+    Signal( start->caller, start->mask );
 
-	D(bug("Before CreateMsgPort\n"));
+    // The caller can now discard the startup record.
+    SDL_mutexP( audio->mixer_lock );
+    SDL_mutexV( audio->mixer_lock );
+    SetTaskPri( FindTask( NULL ), 11 );
+    while ( audio->enabled )
+    {
+        audio->WaitAudio( audio );
+        if ( !audio->enabled )
+        {
+            break;
+        }
+        Uint8 *output = audio->GetAudioBuf( audio );
+        SDL_AudioCVT *cvt = &audio->convert;
+        SDL_mutexP( audio->mixer_lock );
+        if ( audio->enabled && !audio->paused )
+        {
+            Uint8 *stream = cvt->needed ? cvt->buf : output;
+            int length = cvt->needed ? cvt->len : (int)audio->spec.size;
+            memset( stream, cvt->needed && cvt->src_format == AUDIO_U8 ? 0x80 : 0, length );
+            if ( cvt->needed && (cvt->src_format == AUDIO_U16LSB || cvt->src_format == AUDIO_U16MSB) )
+            {
+                for ( int i = cvt->src_format == AUDIO_U16LSB ? 1 : 0; i < length; i += 2 )
+                {
+                    stream[i] = 0x80;
+                }
+            }
+            audio->spec.callback( audio->spec.userdata, stream, length );
+            SDL_mutexV( audio->mixer_lock );
+            if ( cvt->needed )
+            {
+                SDL_ConvertAudio( cvt );
+                memcpy( output, stream, cvt->len_cvt );
+            }
+        }
+        else
+        {
+            SDL_mutexV( audio->mixer_lock );
+            memset( output, audio->spec.silence, audio->spec.size );
+        }
+        if ( audio->enabled )
+        {
+            audio->PlayAudio( audio );
+        }
+    }
+    audio->CloseAudio( audio );
+    return 0;
+}
 
-	if ( !(audio_port = CreateMsgPort())) {
-		SDL_SetError("Unable to create a MsgPort");
-		return -1;
-	}
-
-	D(bug("Before CreateIORequest\n"));
-
-	if ( !(audio_req[0] = (struct AHIRequest *)CreateIORequest(audio_port, sizeof(struct AHIRequest)))) {
-		SDL_SetError("Unable to create an AHIRequest");
-		DeleteMsgPort(audio_port);
-		return -1;
-	}
-
-	audio_req[0]->ahir_Version = 4;
-
-	if ( OpenDevice(AHINAME, 0, (struct IORequest *)audio_req[0], NULL)) {
-		SDL_SetError("Unable to open AHI device!\n");
-		DeleteIORequest((struct IORequest *)audio_req[0]);
-		DeleteMsgPort(audio_port);
-		return -1;
-	}
-
-	D(bug("AFTER opendevice\n"));
-
-	/* Set output frequency and size */
-	this->hidden->freq = spec->freq;
-	this->hidden->size = spec->size;
-
-	D(bug("Before buffer allocation\n"));
-
-	/* Allocate mixing buffer */
-	mixbuf[0] = (Uint8 *)mymalloc(spec->size);
-	mixbuf[1] = (Uint8 *)mymalloc(spec->size);
-
-	D(bug("Before audio_req allocation\n"));
-
-	if ( !(audio_req[1] = mymalloc(sizeof(struct AHIRequest)))) {
-		SDL_OutOfMemory();
-		return (-1);
-	}
-
-	D(bug("Before audio_req memcpy\n"));
-
-	memcpy(audio_req[1], audio_req[0], sizeof(struct AHIRequest));
-
-	if ( mixbuf[0] == NULL || mixbuf[1] == NULL ) {
-		SDL_OutOfMemory();
-		return (-1);
-	}
-
-	D(bug("Before mixbuf memset\n"));
-
-	memset(mixbuf[0], spec->silence, spec->size);
-	memset(mixbuf[1], spec->silence, spec->size);
-
-	current_buffer = 0;
-	playing = 0;
-
-	D(bug("AHI opened: freq:%ld mixbuf:%lx/%lx buflen:%ld bits:%ld channels:%ld\n", spec->freq, mixbuf[0], mixbuf[1], spec->size, this->hidden->bytespersample * 8, spec->channels));
-
-	/* We're ready to rock and roll. :-) */
-	return (0);
+// Reserve a private signal before starting the worker so even a failed
+// OpenDevice can be reported without polling or borrowing another signal.
+int SDL_AHI_Start( SDL_AudioDevice *audio )
+{
+    struct AudioStart start = { 0 };
+    LONG bit = AllocSignal( -1 );
+    if ( bit < 0 )
+    {
+        SDL_SetError( "No free Exec signal for AHI startup" );
+        return -1;
+    }
+    start.caller = FindTask( NULL );
+    start.mask = 1UL << bit;
+    start.device = audio;
+    audio->thread = SDL_CreateThread( SDL_RunAudio, &start );
+    if ( audio->thread )
+    {
+        Wait( start.mask );
+    }
+    FreeSignal( bit );
+    if ( !audio->thread )
+    {
+        return -1;
+    }
+    if ( start.result < 0 )
+    {
+        SDL_SetError( "%s", start.error );
+        return -1;
+    }
+    audio->opened = 1;
+    return 0;
 }

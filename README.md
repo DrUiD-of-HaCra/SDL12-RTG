@@ -1,10 +1,25 @@
 ## SDL12-RTG for classic AmigaOS
 
-Build and run the [eight AmigaShell examples](examples/README.md) to try game controllers, relative mouse motion, threads, timers and Workbench integration.
+Build and run the [eleven AmigaShell examples](examples/README.md) to try AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r4/README.txt) and [shared](release/1.2.14-shared-r4/README.txt) installation instructions.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r5/README.txt) and [shared](release/1.2.14-shared-r5/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r4](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r4) · [Shared r4](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r4)
+[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r5](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r5) · [Shared r5](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r5)
+
+### Changes in r5
+
+- A private Exec signal reports the AHI worker's startup result to SDL_OpenAudio. The caller can read the failure with SDL_GetError and retry.
+- The AHI worker releases partially allocated buffers and requests when opening fails.
+- A second SDL_OpenAudio call reports an error while the first device remains open.
+- SDL_PauseAudio waits for an active callback to finish before pausing playback.
+- Paused buffers contain native silence.
+- Unsigned 16-bit callbacks start with the correct midpoint in either byte order.
+- SDL_CloseAudio wakes the worker and collects each outstanding request once.
+- The fixed shutdown delay is gone.
+- [audio-tone](examples/audio-tone.c) generates a 440 Hz tone.
+- [audio-wav](examples/audio-wav.c) plays a PCM WAV file.
+- [audio-mixer](examples/audio-mixer.c) mixes two voices and changes the volume under SDL_LockAudio.
+- The shared library is at revision 1.6. Public headers and vectors are unchanged.
 
 ### Changes in r4
 

@@ -1,0 +1,28 @@
+rejected 9010 ch=4 rc=-1 error=AHI supports mono or stereo only
+rejected 9010 ch=6 rc=-1 error=AHI supports mono or stereo only
+rejected 8018 ch=2 rc=-1 error=Unsupported AHI audio format
+0008 ch=1 obtained=0 callbacks=6 open_ms=98 close_ms=4 ok=1
+0008 ch=1 obtained=1 callbacks=5 open_ms=56 close_ms=1 ok=1
+0008 ch=2 obtained=0 callbacks=5 open_ms=70 close_ms=2 ok=1
+0008 ch=2 obtained=1 callbacks=5 open_ms=70 close_ms=1 ok=1
+8008 ch=1 obtained=0 callbacks=5 open_ms=70 close_ms=1 ok=1
+8008 ch=1 obtained=1 callbacks=5 open_ms=70 close_ms=0 ok=1
+8008 ch=2 obtained=0 callbacks=6 open_ms=66 close_ms=0 ok=1
+8008 ch=2 obtained=1 callbacks=5 open_ms=64 close_ms=0 ok=1
+0010 ch=1 obtained=0 callbacks=5 open_ms=71 close_ms=0 ok=1
+0010 ch=1 obtained=1 callbacks=5 open_ms=70 close_ms=0 ok=1
+0010 ch=2 obtained=0 callbacks=5 open_ms=71 close_ms=0 ok=1
+0010 ch=2 obtained=1 callbacks=5 open_ms=71 close_ms=1 ok=1
+1010 ch=1 obtained=0 callbacks=5 open_ms=69 close_ms=0 ok=1
+1010 ch=1 obtained=1 callbacks=5 open_ms=71 close_ms=1 ok=1
+1010 ch=2 obtained=0 callbacks=5 open_ms=71 close_ms=0 ok=1
+1010 ch=2 obtained=1 callbacks=5 open_ms=70 close_ms=0 ok=1
+8010 ch=1 obtained=0 callbacks=7 open_ms=70 close_ms=0 ok=1
+8010 ch=1 obtained=1 callbacks=5 open_ms=63 close_ms=1 ok=1
+8010 ch=2 obtained=0 callbacks=5 open_ms=71 close_ms=0 ok=1
+8010 ch=2 obtained=1 callbacks=5 open_ms=70 close_ms=0 ok=1
+9010 ch=1 obtained=0 callbacks=5 open_ms=56 close_ms=0 ok=1
+9010 ch=1 obtained=1 callbacks=5 open_ms=71 close_ms=0 ok=1
+9010 ch=2 obtained=0 callbacks=9 open_ms=68 close_ms=0 ok=1
+9010 ch=2 obtained=1 callbacks=11 open_ms=59 close_ms=1 ok=1
+PASS AHI audio

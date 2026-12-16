@@ -1,0 +1,7 @@
+step=1 rc=-1 device=0 resources=0 error=Unable to create AHI reply port
+step=2 rc=-1 device=0 resources=0 error=Unable to create AHI request
+step=3 rc=-1 device=0 resources=0 error=Unable to open ahi.device unit 0
+step=4 rc=-1 device=0 resources=0 error=Out of memory
+step=5 rc=-1 device=0 resources=0 error=Out of memory
+step=6 rc=-1 device=0 resources=0 error=Out of memory
+PASS startup failure recovery

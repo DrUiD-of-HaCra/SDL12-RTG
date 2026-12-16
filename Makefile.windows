@@ -15,6 +15,8 @@ GOBJS += $(CLASSIC_API_OBJS)
 libSDL.a: $(CLASSIC_API_OBJS)
 
 # These private structures must agree across the static archive.
+audio/SDL_audio.go audio/SDL_mixer.go audio/amigaos/SDL_ahiaudio.go: audio/SDL_sysaudio.h
+audio/amigaos/SDL_ahiaudio.go: audio/amigaos/SDL_ahiaudio.h
 SDL_error.go thread/amigaos/SDL_thread.go thread/amigaos/SDL_systhread.go: SDL_error_c.h
 thread/amigaos/SDL_thread.go thread/amigaos/SDL_systhread.go: thread/amigaos/SDL_amigathread.h thread/SDL_thread_c.h
 thread/amigaos/SDL_syssem.go thread/amigaos/SDL_syscond.go: thread/amigaos/SDL_wait.h

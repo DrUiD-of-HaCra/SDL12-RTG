@@ -59,10 +59,11 @@ struct SDL_PrivateAudioData {
 	/* The handle for the audio device */
 	struct AHIRequest *audio_req[2];
 	struct MsgPort *audio_port;
-	Sint32 freq, type, bytespersample, size;
+	ULONG type;
 	Uint8 *mixbuf[2];           /* The app mixing buffer */
 	int current_buffer;
-	Uint32 playing;
+	int pending[2];
+	int device_open;
 };
 
 /* Old variable names */
@@ -70,6 +71,5 @@ struct SDL_PrivateAudioData {
 #define audio_req        (this->hidden->audio_req)
 #define mixbuf            (this->hidden->mixbuf)
 #define current_buffer        (this->hidden->current_buffer)
-#define playing            (this->hidden->playing)
 
 #endif /* _SDL_ahiaudio_h */

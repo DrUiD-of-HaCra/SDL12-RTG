@@ -113,10 +113,7 @@ SDL_AudioDevice *current_audio = NULL;
 int SDL_AudioInit(const char *driver_name);
 void SDL_AudioQuit(void);
 
-#ifdef ENABLE_AHI
-static int audio_configured = 0;
-#endif
-
+#ifndef ENABLE_AHI
 /* The general mixing thread function */
 int SDL_RunAudio(void *audiop)
 {
@@ -126,21 +123,6 @@ int SDL_RunAudio(void *audiop)
 	void  *udata;
 	void (*fill)(void *userdata,Uint8 *stream, int len);
 	int    silence;
-#ifdef ENABLE_AHI
-	int started = 0;
-
-/* AmigaOS NEEDS that the audio driver is opened in the thread that uses it! */
-
-	D(bug("Task audio started audio struct:<%lx>...\n",audiop));
-
-	D(bug("Before Openaudio..."));
-	if(audio->OpenAudio(audio, &audio->spec)==-1)
-	{
-		D(bug("Open audio failed...\n"));
-		return(-1);
-	}
-	D(bug("OpenAudio...OK\n"));
-#endif
 
 	/* Perform any thread setup */
 	if ( audio->ThreadInit ) {
@@ -152,13 +134,6 @@ int SDL_RunAudio(void *audiop)
 	fill  = audio->spec.callback;
 	udata = audio->spec.userdata;
 
-#ifdef ENABLE_AHI
-	audio_configured = 1;
-
-	D(bug("Audio configured... Checking for conversion\n"));
-	SDL_mutexP(audio->mixer_lock);
-	D(bug("Semaphore obtained...\n"));
-#endif
 
 	if ( audio->convert.needed ) {
 		if ( audio->convert.src_format == AUDIO_U8 ) {
@@ -173,11 +148,6 @@ int SDL_RunAudio(void *audiop)
 	}
 	stream = audio->fake_stream;
 
-#ifdef ENABLE_AHI
-	
-	SDL_mutexV(audio->mixer_lock);
-	D(bug("Entering audio loop...\n"));
-#endif
   
 
 	/* Loop, filling the audio buffers */
@@ -187,9 +157,6 @@ int SDL_RunAudio(void *audiop)
 		if ( stream == audio->fake_stream ) {
 			SDL_Delay((audio->spec.samples*1000)/audio->spec.freq);
 		} else {
-#ifdef ENABLE_AHI
-			if ( started > 1 )
-#endif
 			audio->WaitAudio(audio);
 		}
         
@@ -228,10 +195,6 @@ int SDL_RunAudio(void *audiop)
 		/* Ready current buffer for play and change current buffer */
 		if ( stream != audio->fake_stream ) {
 			audio->PlayAudio(audio);
-#ifdef ENABLE_AHI
-/* AmigaOS don't have to wait the first time audio is played! */
-			started++;
-#endif
 		}
 		
 	}
@@ -240,16 +203,9 @@ int SDL_RunAudio(void *audiop)
 		audio->WaitDone(audio);
 	}
 
-#ifdef ENABLE_AHI
-	D(bug("WaitAudio...Done\n"));
-
-	audio->CloseAudio(audio);
-
-	D(bug("CloseAudio..Done, subtask exiting...\n"));
-	audio_configured = 0;
-#endif
 	return(0);
 }
+#endif
 
 static void SDL_LockAudio_Default(SDL_AudioDevice *audio)
 {
@@ -410,10 +366,11 @@ char *SDL_AudioDriverName(char *namebuf, int maxlen)
 	return(NULL);
 }
 
-int SDL_OpenAudio(SDL_AudioSpec *desired, SDL_AudioSpec *obtained)
+// Negotiate the format and start the device in the paused state.
+int SDL_OpenAudio( SDL_AudioSpec *desired, SDL_AudioSpec *obtained )
 {
 	SDL_AudioDevice *audio;
-    const char *env; 
+    const char *env;
 	/* Start up the audio driver, if necessary */
 	if ( ! current_audio ) {
 		if ( (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) ||
@@ -429,11 +386,13 @@ int SDL_OpenAudio(SDL_AudioSpec *desired, SDL_AudioSpec *obtained)
 	}
 
 	/* Verify some parameters */
-	if ( desired->callback == NULL ) {
-		SDL_SetError("SDL_OpenAudio() passed a NULL callback");
-		return(-1);
-	}
-if ( desired->freq == 0 ) {
+    if ( !desired || !desired->callback )
+    {
+        SDL_SetError( "SDL_OpenAudio() requires a callback" );
+        return -1;
+    }
+    if ( desired->freq == 0 )
+    {
 		env = SDL_getenv("SDL_AUDIO_FREQUENCY");
 		if ( env ) {
 			desired->freq = SDL_atoi(env);
@@ -443,6 +402,11 @@ if ( desired->freq == 0 ) {
 		/* Pick some default audio frequency */
 		desired->freq = 22050;
 	}
+    if ( desired->freq < 0 )
+    {
+        SDL_SetError( "Invalid audio frequency" );
+        return -1;
+    }
 	if ( desired->format == 0 ) {
 		env = SDL_getenv("SDL_AUDIO_FORMAT");
 		if ( env ) {
@@ -482,14 +446,13 @@ if ( desired->samples == 0 ) {
 	}
 	if ( desired->samples == 0 ) {
 		/* Pick a default of ~46 ms at desired frequency */
-		int samples = (desired->freq / 1000) * 46;
-		int power2 = 1;
-		while ( power2 < samples ) {
-			power2 *= 2;
-		}
-		if( (unsigned int)power2 > 65536 ) /* <0, >65536 */
-			power2 = 2048;
-		desired->samples = power2;
+        int samples = (desired->freq / 1000) * 46;
+        int power2 = 1;
+        while ( power2 < samples && power2 < 65536 )
+        {
+            power2 *= 2;
+        }
+        desired->samples = power2 < 65536 ? power2 : 2048;
 	}
 
 #if defined(macintosh) || defined(__riscos__)
@@ -526,30 +489,21 @@ if ( desired->samples == 0 ) {
 		SDL_CloseAudio();
 		return(-1);
 	}
-#else 
-	D(bug("Locking semaphore..."));
-	SDL_mutexP(audio->mixer_lock);
-
-	audio->thread = SDL_CreateThread(SDL_RunAudio, audio);
-	D(bug("Created thread...\n"));
-   
-	if ( audio->thread == NULL ) {
-		SDL_mutexV(audio->mixer_lock);
-		SDL_CloseAudio();
-		SDL_SetError("Couldn't create audio thread");
-		return(-1);
-	}
-
-	while(!audio_configured)
-		SDL_Delay(100);
+#else
+    SDL_mutexP( audio->mixer_lock );
+    if ( SDL_AHI_Start( audio ) < 0 )
+    {
+        goto failed;
+    }
 #endif
-  
-	/* If the audio driver changes the buffer size, accept it */
+
+    /* If the audio driver changes the buffer size, accept it */
 	if ( audio->spec.samples != desired->samples ) {
 		desired->samples = audio->spec.samples;
 		SDL_CalculateAudioSpec(desired);
 	}
 
+#ifndef ENABLE_AHI
 	/* Allocate a fake audio memory buffer */
 	audio->fake_stream = SDL_AllocAudioMem(audio->spec.size);
 	if ( audio->fake_stream == NULL ) {
@@ -557,40 +511,31 @@ if ( desired->samples == 0 ) {
 		SDL_OutOfMemory();
 		return(-1);
 	}
+#endif
 
-	/* See if we need to do any conversion */
-	if ( memcmp(desired, &audio->spec, sizeof(audio->spec)) == 0 ) {
-		/* Just copy over the desired audio specification */
-		if ( obtained != NULL ) {
-			memcpy(obtained, &audio->spec, sizeof(audio->spec));
-		}
-	} else {
-		/* Copy over the audio specification if possible */
-		if ( obtained != NULL ) {
-			memcpy(obtained, &audio->spec, sizeof(audio->spec));
-		} else {
-			/* Build an audio conversion block */
-			
-			if ( SDL_BuildAudioCVT(&audio->convert,
-				desired->format, desired->channels,
-						desired->freq,
-				audio->spec.format, audio->spec.channels,
-						audio->spec.freq) < 0 ) {
-				SDL_CloseAudio();
-				return(-1);
-			}
-			if ( audio->convert.needed ) {
-				audio->convert.len = desired->size;
-				audio->convert.buf =(Uint8 *)SDL_AllocAudioMem(
-				   audio->convert.len*audio->convert.len_mult+100);
-				if ( audio->convert.buf == NULL ) {
-					SDL_CloseAudio();
-					SDL_OutOfMemory();
-					return(-1);
-				}
-			}
-		}
-	}
+    if ( obtained )
+    {
+        *obtained = audio->spec;
+    }
+    else if ( desired->format != audio->spec.format || desired->channels != audio->spec.channels ||
+              desired->freq != audio->spec.freq )
+    {
+        if ( SDL_BuildAudioCVT( &audio->convert, desired->format, desired->channels, desired->freq,
+                                audio->spec.format, audio->spec.channels, audio->spec.freq ) < 0 )
+        {
+            goto failed;
+        }
+        if ( audio->convert.needed )
+        {
+            audio->convert.len = desired->size;
+            audio->convert.buf = SDL_AllocAudioMem( audio->convert.len * audio->convert.len_mult + 100 );
+            if ( !audio->convert.buf )
+            {
+                SDL_OutOfMemory( );
+                goto failed;
+            }
+        }
+    }
 
 #ifndef ENABLE_AHI
 	/* Start the audio thread if necessary */
@@ -610,12 +555,18 @@ if ( desired->samples == 0 ) {
 			break;
 	}
 #else
-	SDL_mutexV(audio->mixer_lock);
-	D(bug("SDL_OpenAudio USCITA...\n"));
-    
+    SDL_mutexV( audio->mixer_lock );
 #endif
+    return 0;
 
-	return(0);
+failed:
+#ifdef ENABLE_AHI
+    // Release the worker before joining it, even on converter allocation failure.
+    audio->enabled = 0;
+    SDL_mutexV( audio->mixer_lock );
+#endif
+    SDL_CloseAudio( );
+    return -1;
 }
 
 SDL_audiostatus SDL_GetAudioStatus(void)
@@ -634,13 +585,16 @@ SDL_audiostatus SDL_GetAudioStatus(void)
 	return(status);
 }
 
-void SDL_PauseAudio (int pause_on)
+// Serialize pause with the callback so no stale unpause can slip past a lock.
+void SDL_PauseAudio( int pause_on )
 {
-	SDL_AudioDevice *audio = current_audio;
-
-	if ( audio ) {
-		audio->paused = pause_on;
-	}
+    SDL_AudioDevice *audio = current_audio;
+    if ( audio && audio->opened )
+    {
+        SDL_LockAudio( );
+        audio->paused = pause_on;
+        SDL_UnlockAudio( );
+    }
 }
 
 void SDL_LockAudio (void)
@@ -663,9 +617,14 @@ void SDL_UnlockAudio (void)
 	}
 }
 
-void SDL_CloseAudio (void)
+// A direct SDL_AudioInit call does not set the subsystem flag.
+void SDL_CloseAudio( void )
 {
-	SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    SDL_QuitSubSystem( SDL_INIT_AUDIO );
+    if ( current_audio )
+    {
+        SDL_AudioQuit( );
+    }
 }
 
 void SDL_AudioQuit(void)
@@ -673,8 +632,16 @@ void SDL_AudioQuit(void)
 	SDL_AudioDevice *audio = current_audio;
 
 	if ( audio ) {
-		audio->enabled = 0;
-		if ( audio->thread != NULL ) {
+#ifdef ENABLE_AHI
+        if ( audio->enabled )
+        {
+            SDL_AHI_Stop( audio );
+        }
+#else
+        audio->enabled = 0;
+#endif
+        if ( audio->thread != NULL )
+        {
 			SDL_WaitThread(audio->thread, NULL);
 		}
 		if ( audio->mixer_lock != NULL ) {

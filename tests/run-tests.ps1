@@ -62,6 +62,8 @@ if ( $Shared )
 }
 foreach ( $kind in $variants )
 {
+    [IO.File]::WriteAllText( "$PSScriptRoot\results\ahi-$kind.log", '' )
+    $script += "bin/ahi-$kind >results/ahi-$kind.log`n"
     [IO.File]::WriteAllText( "$PSScriptRoot\results\thread-timer-$kind.log", '' )
     $script += "bin/thread-timer-$kind >results/thread-timer-$kind.log`n"
     if ( $WorkerExample )
@@ -166,6 +168,13 @@ if ( $Shared )
 }
 foreach ( $kind in $variants )
 {
+    $ahi = [IO.File]::ReadAllText( "$PSScriptRoot\results\ahi-$kind.log" )
+    Write-Host $ahi
+    if ( $ahi -notmatch '(?m)^PASS AHI audio\s*$' -or $ahi -match '(?m)^FAIL' -or
+         [regex]::Matches( $ahi, '(?m) ok=1\r?$' ).Count -ne 24 )
+    {
+        throw "AHI client failed: $kind"
+    }
     $threadLog = [IO.File]::ReadAllText( "$PSScriptRoot\results\thread-timer-$kind.log" )
     Write-Host $threadLog
     if ( $threadLog -notmatch '(?m)^PASS threads and timers\s*$' -or $threadLog -match '(?m)^FAIL' )

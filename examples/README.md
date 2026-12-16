@@ -4,6 +4,9 @@ Each C file builds into a standalone AmigaShell program for a 68020 with FPU and
 
 | Program | What to try |
 |---|---|
+| [audio-tone](audio-tone.c) | Play a quiet 440 Hz square wave for one second. |
+| [audio-wav](audio-wav.c) | Pass a mono or stereo PCM WAV file as the first argument. SDL converts the samples for AHI. |
+| [audio-mixer](audio-mixer.c) | Listen for a second note after 800 ms. The main task changes its volume under SDL_LockAudio. |
 | [condition](condition.c) | Watch three workers share a batch of calculations. A signal releases one worker to square 7. A broadcast releases the other two to square 9 and 12. |
 | [worker-timer](worker-timer.c) | Watch AmigaShell print the worker's return value after five 100 ms timer ticks. Each tick posts to a semaphore. The program stops automatically. |
 | [input-check](input-check.c) | Move the marker with a joystick or CD32 pad. The lights show button states in SDL index order. Press Space to grab or release the mouse. Keep moving in one direction to wrap the marker around the window. |
@@ -34,9 +37,20 @@ CD Projects:SDL12-RTG/build/examples/static
 cursor-warp
 worker-timer
 condition
+audio-tone
+audio-mixer
+audio-wav Work:Sounds/sample.wav
 ```
 
 The shared executables are in `Projects:SDL12-RTG/build/examples/shared`. They require the matching `build/shared-68020/SDL12RTG.library` in the Amiga's `LIBS:`. The static `module-info` example also needs this file because it opens the module explicitly.
+
+## Audio setup
+
+Configure AHI unit 0 and use the path to your own 8-bit or 16-bit PCM file
+in the last command. Start at low volume. If WinUAE is minimized, enable
+sound in the background or restore the emulator window before listening.
+The WAV example lets SDL convert the samples by passing NULL as the second
+argument to SDL_OpenAudio. It joins the audio worker before freeing the WAV.
 
 ## How the condition example works
 
@@ -52,6 +66,13 @@ the workers two seconds between progress notifications. The counters keep
 the state even when a notification arrives before the main task starts waiting.
 
 ## Automated checks
+
+The [AHI client](../tests/ahi.c) checks format conversion, callbacks, locking,
+pause, error reporting and reopening. The standard runner tests it in both
+builds with `-Shared`. For a separate timing run, launch
+`Projects:SDL12-RTG/tests/bin/ahi-bench-static` or `ahi-bench-shared`
+from the same directory after building the tests. The [benchmark](../tests/ahi-bench.c)
+times 4096 two-voice mixes in RAM separately from opening and closing AHI.
 
 The [thread and timer checks](../tests/thread-timer.c) cover worker lifetime, synchronization, timer callbacks and repeated initialization. After building both sets of examples and tests, run `tests\run-tests.ps1 -Shared -WorkerExample` to include `condition` and `worker-timer` in the regression run for both builds.
 

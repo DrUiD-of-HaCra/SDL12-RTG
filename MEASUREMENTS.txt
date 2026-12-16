@@ -63,3 +63,29 @@ copy and 565 paths are controls, not attributed speed improvements.
 Tracked raw logs, CSVs and binary SHA-256 values:
 validation/2026-11-30-bb50f62/ (see its README.txt for provenance).
 The earlier runs above are historical summaries, not this snapshot's data.
+
+AHI startup and shutdown, 2026-12-16 (r5 development build)
+-----------------------------------------------------------
+WinUAE on the private Workbench 3.1 profile, 68060 + FPU, cpu_speed=max,
+16384 KiB JIT, Picasso96 desktop. No SDL video mode was opened. GCC 16,
+68020 + FPU, -O2, nix20. The r4 control used libSDL.a from the release ZIP.
+The r5 clients used the local static library and SDL12RTG.library 1.6.
+
+tests/ahi-bench.c, five trials each, medians in milliseconds.
+AHI unit 0, stereo AUDIO_S16MSB, 22050 Hz, 512 frames per buffer.
+
+Build          SDL_OpenAudio   SDL_CloseAudio   4096 two-voice mixes
+r4 static                137               75                    205
+r5 static                 65                0                    209
+r5 shared                 67                0                    203
+
+Opening includes implicit audio subsystem initialization. The mixer test
+clears and mixes two sources in RAM while playback is paused. Each trial
+then runs the callback for 350 ms before closing. Zero means the two
+SDL_GetTicks reads fell in the same millisecond. These times measure API
+calls and mixing work. They do not measure speaker latency.
+
+In a separate run with background sound enabled, the WinUAE session peak
+was zero at idle and nonzero for all three examples in both builds. With
+cpu_speed=max, WinUAE already used 98.5% of one host core at idle. This
+profile cannot establish CPU consumption on a physical Amiga.

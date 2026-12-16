@@ -87,7 +87,7 @@ struct SDL_AudioDevice {
 	SDL_AudioCVT convert;
 
 	/* Current state flags */
-	int enabled;
+	volatile int enabled;
 	int paused;
 	int opened;
 
@@ -143,8 +143,14 @@ extern AudioBootStrap AUDIO_bootstrap;
 #ifdef _AIX
 extern AudioBootStrap Paud_bootstrap;
 #endif
-#ifdef ENABLE_CYBERGRAPHICS
+#ifdef ENABLE_AHI
 extern AudioBootStrap AHI_bootstrap;
+
+// Start the AHI worker and report its open result in the calling task.
+extern int SDL_AHI_Start( SDL_AudioDevice *device );
+
+// Wake the worker for shutdown before joining it.
+extern void SDL_AHI_Stop( SDL_AudioDevice *device );
 #endif
 
 /* This is the current audio device */

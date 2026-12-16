@@ -1,0 +1,8 @@
+program,peak
+idle,0.0000
+static-audio-mixer,0.0706
+static-audio-tone,0.0299
+static-audio-wav,0.0252
+shared-audio-mixer,0.0706
+shared-audio-tone,0.0299
+shared-audio-wav,0.0252
