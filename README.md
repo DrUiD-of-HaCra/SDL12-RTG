@@ -1,10 +1,21 @@
 ## SDL12-RTG for classic AmigaOS
 
-Build and run the [eleven AmigaShell examples](examples/README.md) to try AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
+Build and run the [twelve AmigaShell examples](examples/README.md) to try sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r5/README.txt) and [shared](release/1.2.14-shared-r5/README.txt) installation instructions.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r6/README.txt) and [shared](release/1.2.14-shared-r6/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r5](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r5) · [Shared r5](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r5)
+[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r6](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r6) · [Shared r6](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r6)
+
+### Changes in r6
+
+- The 68k RGBX blitter calculates red and blue together for per-pixel and surface alpha.
+- Surface alpha 128 uses a rounded average, including on sprites with a colour key.
+- Indexed blits to 32-bit surfaces now preserve row padding when the pitch is not divisible by four, with or without a colour key.
+- The 68020 and later palette lookup loop expands eight indices at a time.
+- [blit-modes](examples/blit-modes.c) shows three ways to draw a sprite over an indexed background.
+- [rtg-blit](tests/rtg-blit.c) checks alpha rounding and padded rows in both library variants. Its optional `--bench` mode times RAM blits and window updates separately.
+- [WinUAE measurements](MEASUREMENTS.txt) compare the [individual runs](validation/2026-12-17-r6-dev/timings.csv) against r5. Indexed updates took less time with JIT off. With JIT on, their average time rose slightly.
+- The shared library is at revision 1.7. Public headers and vectors are unchanged.
 
 ### Changes in r5
 

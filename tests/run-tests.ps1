@@ -62,6 +62,8 @@ if ( $Shared )
 }
 foreach ( $kind in $variants )
 {
+    [IO.File]::WriteAllText( "$PSScriptRoot\results\rtg-blit-$kind.log", '' )
+    $script += "bin/rtg-blit-$kind >results/rtg-blit-$kind.log`n"
     [IO.File]::WriteAllText( "$PSScriptRoot\results\ahi-$kind.log", '' )
     $script += "bin/ahi-$kind >results/ahi-$kind.log`n"
     [IO.File]::WriteAllText( "$PSScriptRoot\results\thread-timer-$kind.log", '' )
@@ -168,6 +170,12 @@ if ( $Shared )
 }
 foreach ( $kind in $variants )
 {
+    $blit = [IO.File]::ReadAllText( "$PSScriptRoot\results\rtg-blit-$kind.log" )
+    Write-Host $blit
+    if ( $blit -notmatch '(?m)^PASS RTG blits\s*$' -or $blit -match '(?m)^FAIL' )
+    {
+        throw "RTG blit checks failed: $kind"
+    }
     $ahi = [IO.File]::ReadAllText( "$PSScriptRoot\results\ahi-$kind.log" )
     Write-Host $ahi
     if ( $ahi -notmatch '(?m)^PASS AHI audio\s*$' -or $ahi -match '(?m)^FAIL' -or

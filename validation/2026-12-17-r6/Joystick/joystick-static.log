@@ -1,0 +1,4 @@
+Native joystick ports=1
+Port 2 Amiga Joystick buttons=2
+Native axes=32767,-32768 button mask=1
+PASS joystick

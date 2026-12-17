@@ -4,6 +4,7 @@ Each C file builds into a standalone AmigaShell program for a 68020 with FPU and
 
 | Program | What to try |
 |---|---|
+| [blit-modes](blit-modes.c) | Compare three gold discs on an indexed checkerboard. The left disc uses a colour key, the middle adds surface alpha 128, and the right fades from transparent to opaque using per-pixel alpha. The window closes after four seconds. |
 | [audio-tone](audio-tone.c) | Play a quiet 440 Hz square wave for one second. |
 | [audio-wav](audio-wav.c) | Pass a mono or stereo PCM WAV file as the first argument. SDL converts the samples for AHI. |
 | [audio-mixer](audio-mixer.c) | Listen for a second note after 800 ms. The main task changes its volume under SDL_LockAudio. |
@@ -34,6 +35,7 @@ In the project WinUAE profile, launch the static examples from AmigaShell.
 ```text
 Stack 1048576
 CD Projects:SDL12-RTG/build/examples/static
+blit-modes
 cursor-warp
 worker-timer
 condition
@@ -43,6 +45,20 @@ audio-wav Work:Sounds/sample.wav
 ```
 
 The shared executables are in `Projects:SDL12-RTG/build/examples/shared`. They require the matching `build/shared-68020/SDL12RTG.library` in the Amiga's `LIBS:`. The static `module-info` example also needs this file because it opens the module explicitly.
+
+## Measuring blits
+
+Build the test clients with `tests/build-tests.ps1 -Shared` after building both libraries and running `tests/prepare-baseline.ps1`. On a 32-bit RTG Workbench run these commands from AmigaShell.
+
+```text
+Stack 1048576
+CD Projects:SDL12-RTG/tests/bin
+rtg-blit-static
+rtg-blit-shared
+rtg-blit-static --bench
+```
+
+The first two runs check pixels and padding. The benchmark reports elapsed milliseconds and operation counts for 320x200 surfaces. Divide milliseconds by frames to get the mean time per operation. `indexed-ram` measures palette expansion in memory. `indexed-update` includes the conversion and the window update.
 
 ## Audio setup
 

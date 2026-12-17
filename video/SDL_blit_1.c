@@ -228,49 +228,57 @@ static void Blit1to3(SDL_BlitInfo *info)
 		dst += dstskip;
 	}
 }
-static void Blit1to4(SDL_BlitInfo *info)
+
+// Expand eight palette indices per iteration in two independent groups.
+// Byte loads preserve the upper bits, so clear each index just once per row.
+static void Blit1to4( SDL_BlitInfo *info )
 {
-#ifndef USE_DUFFS_LOOP
-	int c;
+    const Uint8 *src = info->s_pixels;
+    Uint8 *row = info->d_pixels;
+    const Uint32 *map = (const Uint32 *)info->table;
+    const int width = info->d_width;
+    for ( int y = 0; y < info->d_height; ++y )
+    {
+        Uint32 *dst = (Uint32 *)row;
+        int remaining = width;
+#if defined( SDL_CLASSIC_RTG ) && defined( __GNUC__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS ) && \
+    (defined( __mc68020__ ) || defined( __mc68030__ ) || defined( __mc68040__ ) || defined( __mc68060__ ))
+        if ( width >= 8 )
+        {
+            Uint32 i0, i1, i2, i3;
+            int count = width / 8;
+            __asm__ volatile(
+                "moveq #0,%2\n\t"
+                "moveq #0,%3\n\t"
+                "moveq #0,%4\n\t"
+                "moveq #0,%5\n\t"
+                "1:\n\t"
+                ".rept 2\n\t"
+                "move.b (%0)+,%2\n\t"
+                "move.b (%0)+,%3\n\t"
+                "move.b (%0)+,%4\n\t"
+                "move.b (%0)+,%5\n\t"
+                "move.l (0,%7,%2.l*4),(%1)+\n\t"
+                "move.l (0,%7,%3.l*4),(%1)+\n\t"
+                "move.l (0,%7,%4.l*4),(%1)+\n\t"
+                "move.l (0,%7,%5.l*4),(%1)+\n\t"
+                ".endr\n\t"
+                "subq.l #1,%6\n\t"
+                "bne.s 1b"
+                : "+&a"( src ), "+&a"( dst ), "=&d"( i0 ), "=&d"( i1 ),
+                  "=&d"( i2 ), "=&d"( i3 ), "+&d"( count )
+                : "a"( map )
+                : "cc", "memory" );
+            remaining &= 7;
+        }
 #endif
-	int width, height;
-	Uint8 *src;
-	Uint32 *map, *dst;
-	int srcskip, dstskip;
-
-	/* Set up some basic variables */
-	width = info->d_width;
-	height = info->d_height;
-	src = info->s_pixels;
-	srcskip = info->s_skip;
-	dst = (Uint32 *)info->d_pixels;
-	dstskip = info->d_skip/4;
-	map = (Uint32 *)info->table;
-
-	while ( height-- ) {
-#ifdef USE_DUFFS_LOOP
-		DUFFS_LOOP(
-			*dst++ = map[*src++];
-		, width);
-#else
-		for ( c=width/4; c; --c ) {
-			*dst++ = map[*src++];
-			*dst++ = map[*src++];
-			*dst++ = map[*src++];
-			*dst++ = map[*src++];
-		}
-		switch ( width & 3 ) {
-			case 3:
-				*dst++ = map[*src++];
-			case 2:
-				*dst++ = map[*src++];
-			case 1:
-				*dst++ = map[*src++];
-		}
-#endif /* USE_DUFFS_LOOP */
-		src += srcskip;
-		dst += dstskip;
-	}
+        if ( remaining > 0 )
+        {
+            DUFFS_LOOP( *dst++ = map[*src++];, remaining );
+        }
+        src += info->s_skip;
+        row += width * 4 + info->d_skip;
+    }
 }
 
 static void Blit1to1Key(SDL_BlitInfo *info)
@@ -374,33 +382,33 @@ static void Blit1to3Key(SDL_BlitInfo *info)
 	}
 }
 
-static void Blit1to4Key(SDL_BlitInfo *info)
+// Keep the destination stride in bytes, including any partial word padding.
+static void Blit1to4Key( SDL_BlitInfo *info )
 {
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint32 *dstp = (Uint32 *)info->d_pixels;
-	int dstskip = info->d_skip;
-	Uint32 *palmap = (Uint32 *)info->table;
-	Uint32 ckey = info->src->colorkey;
-
-	/* Set up some basic variables */
-	dstskip /= 4;
-
-	while ( height-- ) {
-		DUFFS_LOOP(
-		{
-			if ( *src != ckey ) {
-				*dstp = palmap[*src];
-			}
-			src++;
-			dstp++;
-		},
-		width);
-		src += srcskip;
-		dstp += dstskip;
-	}
+    const Uint8 *src = info->s_pixels;
+    Uint8 *row = info->d_pixels;
+    const Uint32 *map = (const Uint32 *)info->table;
+    const Uint32 key = info->src->colorkey;
+    const int width = info->d_width;
+    if ( width <= 0 )
+    {
+        return;
+    }
+    for ( int y = 0; y < info->d_height; ++y )
+    {
+        Uint32 *dst = (Uint32 *)row;
+        DUFFS_LOOP(
+        {
+            Uint8 index = *src++;
+            if ( index != key )
+            {
+                *dst = map[index];
+            }
+            ++dst;
+        }, width );
+        src += info->s_skip;
+        row += width * 4 + info->d_skip;
+    }
 }
 
 static void Blit1toNAlpha(SDL_BlitInfo *info)

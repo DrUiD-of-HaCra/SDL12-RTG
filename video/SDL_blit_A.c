@@ -2722,41 +2722,106 @@ static void BlitNtoNPixelAlpha(SDL_BlitInfo *info)
 /* Classic RTG RGBX output. Preserve SDL 1.2 generic alpha rounding exactly;
  * do not reinterpret alpha as a colour byte or truncate padded row strides. */
 #if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
-#define RTG_ALPHA32( NAME, RGB, ALPHA, KEYED )                                                               \
-    static void NAME( SDL_BlitInfo *info )                                                                   \
-    {                                                                \
-        int x, y;                                                                                            \
-        Uint8 *srow = info->s_pixels, *drow = info->d_pixels;                                                \
-        unsigned surfacealpha = info->src->alpha;                                                            \
-        Uint32 key = info->src->colorkey;                                                                    \
-        for ( y = 0; y < info->d_height; y++ )                                                               \
-        {                                                             \
-            const Uint32 *src = (const Uint32 *)srow;                                                        \
-            Uint32 *dst = (Uint32 *)drow;                                                                    \
-            for ( x = 0; x < info->d_width; x++ )                                                            \
-            {                                                          \
-                Uint32 p = src[x];                                                                           \
-                unsigned a = ( ALPHA );                                                                      \
-                if ( a && ( !( KEYED ) || p != key ) )                                                       \
-                {                                                     \
-                    Uint32 s = ( RGB ), d = dst[x] >> 8;                                                     \
-                    unsigned sr = ( s >> 16 ) & 255, sg = ( s >> 8 ) & 255, sb = s & 255;                    \
-                    unsigned dr = ( d >> 16 ) & 255, dg = ( d >> 8 ) & 255, db = d & 255;                    \
-                    ALPHA_BLEND( sr, sg, sb, a, dr, dg, db );                                               \
-                    dst[x] = ( ( dr & 255 ) << 24 ) | ( ( dg & 255 ) << 16 ) | ( ( db & 255 ) << 8 );        \
-                }                                                                                            \
-            }                                                                                                \
-            srow += info->d_width * 4 + info->s_skip;                                                        \
-            drow += info->d_width * 4 + info->d_skip;                                                        \
-        }                                                                                                    \
+// Each 16-bit lane holds at most 255 * 256 + 255. Adding the destination
+// back before shifting keeps both results in range, even for negative deltas.
+// The low byte of RGBX must be zero after a write.
+static inline Uint32 RTG_Blend32( Uint32 src, Uint32 dst, Uint32 alpha )
+{
+    const Uint32 rb = 0x00ff00ffu;
+    const Uint32 g = 0x0000ff00u;
+    Uint32 old = dst >> 8;
+    Uint32 redblue = ((src&rb)-(old&rb)) * alpha + (dst&0xff00ff00u) + rb;
+    Uint32 green = ((src&g)-(old&g)) * alpha + (dst&0x00ff0000u) + g;
+    return (redblue&0xff00ff00u) | (green&0x00ff0000u);
+}
+
+// At alpha 128 SDL rounds (src + dst) / 2 up in every colour channel.
+static inline Uint32 RTG_Half32( Uint32 src, Uint32 dst )
+{
+    return ((src|dst)-(((src^dst)>>1)&0x7f7f7f00u)) & 0xffffff00u;
+}
+
+// The blit map survives changes between non-opaque alpha values. Select the
+// half blend on each call, and keep byte strides for padded surfaces.
+static inline __attribute__((always_inline)) void RTG_Alpha32( SDL_BlitInfo *info,
+    int rgbx, int pixel, int keyed )
+{
+    const Uint32 key = info->src->colorkey;
+    const Uint32 opacity = info->src->alpha;
+    const int width = info->d_width;
+    Uint8 *srow = info->s_pixels;
+    Uint8 *drow = info->d_pixels;
+    if ( !pixel && !opacity )
+    {
+        return;
     }
-RTG_ALPHA32( BlitRTGSurfaceXRGB, p, surfacealpha, 0 )
-RTG_ALPHA32( BlitRTGSurfaceRGBX, p >> 8, surfacealpha, 0 )
-RTG_ALPHA32( BlitRTGSurfaceKeyXRGB, p, surfacealpha, 1 )
-RTG_ALPHA32( BlitRTGSurfaceKeyRGBX, p >> 8, surfacealpha, 1 )
-RTG_ALPHA32( BlitRTGPixelARGB, p, p >> 24, 0 )
-RTG_ALPHA32( BlitRTGPixelRGBA, p >> 8, p & 255, 0 )
-#undef RTG_ALPHA32
+    for ( int y = 0; y < info->d_height; ++y )
+    {
+        const Uint32 *src = (const Uint32 *)srow;
+        Uint32 *dst = (Uint32 *)drow;
+        if ( !pixel && opacity == 128 )
+        {
+            for ( int x = 0; x < width; ++x )
+            {
+                Uint32 p = src[x];
+                if ( !keyed || p != key )
+                {
+                    dst[x] = RTG_Half32( rgbx ? p : p << 8, dst[x] );
+                }
+            }
+        }
+        else
+        {
+            for ( int x = 0; x < width; ++x )
+            {
+                Uint32 p = src[x];
+                Uint32 a = pixel ? (rgbx ? p & 255 : p >> 24) : opacity;
+                if ( a && (!keyed || p != key) )
+                {
+                    dst[x] = RTG_Blend32( rgbx ? p >> 8 : p, dst[x], a );
+                }
+            }
+        }
+        srow += width * 4 + info->s_skip;
+        drow += width * 4 + info->d_skip;
+    }
+}
+
+// Blend XRGB into RGBX using surface alpha.
+static void BlitRTGSurfaceXRGB( SDL_BlitInfo *info )
+{
+    RTG_Alpha32( info, 0, 0, 0 );
+}
+
+// Blend RGBX into RGBX using surface alpha.
+static void BlitRTGSurfaceRGBX( SDL_BlitInfo *info )
+{
+    RTG_Alpha32( info, 1, 0, 0 );
+}
+
+// Blend keyed XRGB into RGBX using surface alpha.
+static void BlitRTGSurfaceKeyXRGB( SDL_BlitInfo *info )
+{
+    RTG_Alpha32( info, 0, 0, 1 );
+}
+
+// Blend keyed RGBX into RGBX using surface alpha.
+static void BlitRTGSurfaceKeyRGBX( SDL_BlitInfo *info )
+{
+    RTG_Alpha32( info, 1, 0, 1 );
+}
+
+// Blend ARGB into RGBX using the source alpha.
+static void BlitRTGPixelARGB( SDL_BlitInfo *info )
+{
+    RTG_Alpha32( info, 0, 1, 0 );
+}
+
+// Blend RGBA into RGBX using the source alpha.
+static void BlitRTGPixelRGBA( SDL_BlitInfo *info )
+{
+    RTG_Alpha32( info, 1, 1, 0 );
+}
 #endif
 
 SDL_loblit SDL_CalculateAlphaBlit(SDL_Surface *surface, int blit_index)

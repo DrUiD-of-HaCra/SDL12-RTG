@@ -1,0 +1,77 @@
+SDL12-RTG r6 development tests, 2026-12-17
+WinUAE 68060, 16384 KiB JIT, rtg-baseline and development build
+
+baseline
+PASS: SDL tests completed
+
+fork
+PASS format matrix, clipping, empty rectangles, pitches, guards, colorkey
+PASS padded/clipped alpha matrix: surface, key+alpha, pixel alpha
+PASS native click coordinates, modifier mask and window expose
+PASS 816 mixer cases: signed samples, endian order, odd/zero lengths and guards
+PASS SDL/native resizable flags, client geometry and software mode restoration
+PASS 320x200 palette expansions: Flip=1 UpdateRect=1
+PASS RGB565 to BGRX: 65536 colours and offset rows
+PASS 1910 regression cases
+PASS: SDL tests completed
+
+shared
+PASS: shared SDL client completed
+
+rtg-blit-static
+PASS RTG blits
+
+rtg-blit-shared
+PASS RTG blits
+
+68020, 68882, JIT off, SDL_blit_1.c built with SDL_DISABLE_RTG_FAST_BLITS
+PASS RTG blits
+
+RPort 320x256, 68060, JIT off
+blit-modes static RC=0
+static PASS bits=8 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+static PASS bits=8 full=1 fmt=0 Flip+UpdateRect pixels=163840 errors=0
+static PASS bits=16 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+static PASS bits=16 full=1 fmt=7 Flip+UpdateRect pixels=163840 errors=0
+static PASS bits=32 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+static PASS bits=32 full=1 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+blit-modes shared RC=0
+shared PASS bits=8 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+shared PASS bits=8 full=1 fmt=0 Flip+UpdateRect pixels=163840 errors=0
+shared PASS bits=16 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+shared PASS bits=16 full=1 fmt=7 Flip+UpdateRect pixels=163840 errors=0
+shared PASS bits=32 full=0 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+shared PASS bits=32 full=1 fmt=12 Flip+UpdateRect pixels=163840 errors=0
+
+r5 control with 154-byte destination pitch (expected failure)
+FAIL indexed width=1 key=0
+FAIL indexed width=1 key=1
+FAIL RTG blits
+
+Amiga SDL FORK TEST 68060 68060 0 max
+static PASS RTG blits
+shared PASS RTG blits
+a1 r5 PASS 9 checksums and 4 extra timings
+b1 r6-dev PASS 9 checksums and 4 extra timings
+b2 r6-dev PASS 9 checksums and 4 extra timings
+a2 r5 PASS 9 checksums and 4 extra timings
+
+Amiga SDL FORK TEST 68040 68040 0 max
+static PASS RTG blits
+shared PASS RTG blits
+a1 r5 PASS 9 checksums and 4 extra timings
+b1 r6-dev PASS 9 checksums and 4 extra timings
+
+Amiga SDL FORK TEST 68020 68882 0 max
+static PASS RTG blits
+shared PASS RTG blits
+a1 r5 PASS 9 checksums and 4 extra timings
+b1 r6-dev PASS 9 checksums and 4 extra timings
+
+Amiga SDL FORK TEST 68060 68060 16384 max
+static PASS RTG blits
+shared PASS RTG blits
+a1 r5 PASS 9 checksums and 4 extra timings
+b1 r6-dev PASS 9 checksums and 4 extra timings
+b2 r6-dev PASS 9 checksums and 4 extra timings
+a2 r5 PASS 9 checksums and 4 extra timings
