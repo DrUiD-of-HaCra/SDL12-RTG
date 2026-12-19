@@ -64,6 +64,8 @@ foreach ( $kind in $variants )
 {
     [IO.File]::WriteAllText( "$PSScriptRoot\results\rtg-blit-$kind.log", '' )
     $script += "bin/rtg-blit-$kind >results/rtg-blit-$kind.log`n"
+    [IO.File]::WriteAllText( "$PSScriptRoot\results\window-updates-$kind.log", '' )
+    $script += "bin/window-updates-$kind >results/window-updates-$kind.log`n"
     [IO.File]::WriteAllText( "$PSScriptRoot\results\ahi-$kind.log", '' )
     $script += "bin/ahi-$kind >results/ahi-$kind.log`n"
     [IO.File]::WriteAllText( "$PSScriptRoot\results\thread-timer-$kind.log", '' )
@@ -175,6 +177,12 @@ foreach ( $kind in $variants )
     if ( $blit -notmatch '(?m)^PASS RTG blits\s*$' -or $blit -match '(?m)^FAIL' )
     {
         throw "RTG blit checks failed: $kind"
+    }
+    $updates = [IO.File]::ReadAllText( "$PSScriptRoot\results\window-updates-$kind.log" )
+    Write-Host $updates
+    if ( $updates -notmatch '(?m)^PASS window updates\s*$' -or $updates -match '(?m)^FAIL' )
+    {
+        throw "Window updates failed for $kind"
     }
     $ahi = [IO.File]::ReadAllText( "$PSScriptRoot\results\ahi-$kind.log" )
     Write-Host $ahi

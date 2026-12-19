@@ -941,7 +941,9 @@ void SDL_UpdateRect(SDL_Surface *screen, Sint32 x, Sint32 y, Uint32 w, Uint32 h)
 	}
 }
 
-void SDL_UpdateRects(SDL_Surface *screen, int numrects, SDL_Rect *rects) {
+// Expand shadow pixels and send the resulting rectangles to the driver.
+static void present_rects( SDL_Surface *screen, int numrects, SDL_Rect *rects )
+{
 	int i;
 	SDL_VideoDevice *video = current_video;
 	SDL_VideoDevice *this = current_video;
@@ -965,21 +967,31 @@ void SDL_UpdateRects(SDL_Surface *screen, int numrects, SDL_Rect *rects) {
 				pal->colors = video->physpal->colors;
 			}
 		}
-		if ( SHOULD_DRAWCURSOR(SDL_cursorstate)) {
-			SDL_LockCursor();
-			SDL_DrawCursor(SDL_ShadowSurface);
-			for ( i = 0; i < numrects; ++i ) {
-				SDL_LowerBlit(SDL_ShadowSurface, &rects[i],
-							  SDL_VideoSurface, &rects[i]);
-			}
-			SDL_EraseCursor(SDL_ShadowSurface);
-			SDL_UnlockCursor();
-		} else {
-			for ( i = 0; i < numrects; ++i ) {
-				SDL_LowerBlit(SDL_ShadowSurface, &rects[i],
-							  SDL_VideoSurface, &rects[i]);
-			}
-		}
+        int cursor = SHOULD_DRAWCURSOR( SDL_cursorstate );
+        if ( cursor )
+        {
+            SDL_LockCursor( );
+            SDL_DrawCursor( screen );
+        }
+        int expanded = 0;
+#if defined( SDL_CLASSIC_RTG )
+        if ( numrects > 1 && pal && !(screen->flags & SDL_FULLSCREEN) )
+        {
+            expanded = SDL_ExpandIndexedRects( screen, SDL_VideoSurface, numrects, rects );
+        }
+#endif
+        if ( !expanded )
+        {
+            for ( i = 0; i < numrects; ++i )
+            {
+                SDL_LowerBlit( screen, &rects[i], SDL_VideoSurface, &rects[i] );
+            }
+        }
+        if ( cursor )
+        {
+            SDL_EraseCursor( screen );
+            SDL_UnlockCursor( );
+        }
 		if ( saved_colors ) {
 			pal->colors = saved_colors;
 		}
@@ -1003,6 +1015,114 @@ void SDL_UpdateRects(SDL_Surface *screen, int numrects, SDL_Rect *rects) {
 			video->UpdateRects(this, numrects, rects);
 		}
 	}
+}
+
+#if defined( SDL_CLASSIC_RTG )
+// Join consecutive strips only when their union contains no extra pixels.
+static inline int join_updates( SDL_Rect *a, const SDL_Rect *b )
+{
+    if ( a->y == b->y && a->h == b->h )
+    {
+        int right = a->x + a->w;
+        int other = b->x + b->w;
+        if ( right >= b->x && other >= a->x )
+        {
+            a->x = SDL_min( a->x, b->x );
+            a->w = SDL_max( right, other ) - a->x;
+            return 1;
+        }
+    }
+    else if ( a->x == b->x && a->w == b->w )
+    {
+        int bottom = a->y + a->h;
+        int other = b->y + b->h;
+        if ( bottom >= b->y && other >= a->y )
+        {
+            a->y = SDL_min( a->y, b->y );
+            a->h = SDL_max( bottom, other ) - a->y;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Test bounds using full-width sums before passing coordinates to the driver.
+static inline int inside_window( const SDL_Surface *screen, const SDL_Rect *r )
+{
+    return r->x >= 0 && r->y >= 0 && r->w && r->h &&
+           r->x + r->w <= screen->w && r->y + r->h <= screen->h;
+}
+
+// Keep sparse lists intact. Only start buffering when a pair can join or
+// an out-of-bounds rectangle needs clipping before the unchecked shadow blit.
+static void update_window_tiles( SDL_Surface *screen, int count, SDL_Rect *rects )
+{
+    SDL_Rect pending[32];
+    int start = 0;
+    for ( ; start < count; ++start )
+    {
+        SDL_Rect tile = rects[start];
+        if ( !inside_window( screen, &tile ) )
+        {
+            break;
+        }
+        if ( start && join_updates( &tile, &rects[start-1] ) )
+        {
+            --start;
+            break;
+        }
+    }
+    if ( start )
+    {
+        present_rects( screen, start, rects );
+    }
+    int used = 0;
+    for ( int i = start; i < count; ++i )
+    {
+        const SDL_Rect *r = &rects[i];
+        int x = SDL_max( 0, r->x );
+        int y = SDL_max( 0, r->y );
+        int right = SDL_min( screen->w, r->x + r->w );
+        int bottom = SDL_min( screen->h, r->y + r->h );
+        if ( right <= x || bottom <= y )
+        {
+            continue;
+        }
+        SDL_Rect tile = { x, y, right - x, bottom - y };
+        // A completed tile row can now join the preceding row.
+        while ( used && join_updates( &tile, &pending[used-1] ) )
+        {
+            --used;
+        }
+        if ( used == SDL_arraysize( pending ) )
+        {
+            present_rects( screen, used, pending );
+            used = 0;
+        }
+        pending[used++] = tile;
+    }
+    if ( used )
+    {
+        present_rects( screen, used, pending );
+    }
+}
+#endif
+
+// Combine software window updates before both palette expansion and RTG upload.
+void SDL_UpdateRects( SDL_Surface *screen, int numrects, SDL_Rect *rects )
+{
+#if defined( SDL_CLASSIC_RTG )
+    if ( numrects > 0 && (numrects > 1 || !inside_window( screen, rects )) &&
+         screen == SDL_PublicSurface &&
+         !(screen->flags & (SDL_FULLSCREEN | SDL_HWSURFACE | SDL_DOUBLEBUF | SDL_OPENGL |
+                             SDL_SRCALPHA | SDL_SRCCOLORKEY)) &&
+         !(SDL_VideoSurface->flags & (SDL_HWSURFACE | SDL_DOUBLEBUF)) )
+    {
+        update_window_tiles( screen, numrects, rects );
+        return;
+    }
+#endif
+    present_rects( screen, numrects, rects );
 }
 
 /*

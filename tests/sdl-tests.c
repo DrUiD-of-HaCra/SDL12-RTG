@@ -732,10 +732,18 @@ static int indexed_flip( void )
     int flips = palette_expansions;
     palette_expansions = 0;
     SDL_UpdateRect( screen, 0, 0, 0, 0 );
+    int single = palette_expansions;
+    SDL_Rect tiles[200];
+    for ( int i = 0; i < 200; ++i )
+    {
+        tiles[i] = (SDL_Rect){ (i%20) * 16, (i/20) * 20, 16, 20 };
+    }
+    palette_expansions = 0;
+    SDL_UpdateRects( screen, SDL_arraysize( tiles ), tiles );
     screen->map->sw_blit = palette_blit;
-    int ok = result == 0 && flips == 1 && palette_expansions == 1;
-    printf( "%s 320x200 palette expansions: Flip=%d UpdateRect=%d\n",
-            ok ? "PASS" : "FAIL", flips, palette_expansions );
+    int ok = result == 0 && flips == 1 && single == 1 && palette_expansions == 1;
+    printf( "%s 320x200 palette expansions: Flip=%d UpdateRect=%d tiles=%d\n",
+            ok ? "PASS" : "FAIL", flips, single, palette_expansions );
     return ok;
 }
 

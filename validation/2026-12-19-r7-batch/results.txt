@@ -1,0 +1,91 @@
+Amiga SDL FORK TEST 68020 68882 0 max
+static
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+shared
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+ram-static
+PASS RTG blits
+ram-shared
+PASS RTG blits
+All six standalone benchmarks and paired benchmark passed.
+
+Amiga SDL FORK TEST 68040 68040 0 max
+static
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+shared
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+ram-static
+PASS RTG blits
+ram-shared
+PASS RTG blits
+All six standalone benchmarks and paired benchmark passed.
+
+Amiga SDL FORK TEST 68060 68060 0 max
+static
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+shared
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+ram-static
+PASS RTG blits
+ram-shared
+PASS RTG blits
+All six standalone benchmarks and paired benchmark passed.
+
+Amiga SDL FORK TEST 68060 68060 16384 max
+static
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+shared
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+ram-static
+PASS RTG blits
+ram-shared
+PASS RTG blits
+update-tiles static RC 0
+update-tiles shared RC 0
+All six standalone benchmarks and paired benchmark passed.
+
+Regression suite on 68060, 16384 KiB JIT
+baseline PASS: SDL tests completed
+fork PASS: SDL tests completed
+PASS 320x200 palette expansions: Flip=1 UpdateRect=1 tiles=1
+PASS 1910 regression cases
+shared PASS: shared SDL client completed
+rtg-blit-static PASS RTG blits
+rtg-blit-shared PASS RTG blits
+window-updates-static PASS window updates
+window-updates-shared PASS window updates
+Baseline and fork checksums
+XRGB-to-RGBX 2996857797
+RGBX-to-XRGB 1865394117
+XRGB-to-BGRX 477071813
+RGBX-to-XBGR 407941061
+XRGB-copy 2594660037
+32-to-565 3200656669
+colorkey-32 2996857797
+per-pixel-alpha 2056708877
+surface-alpha 4033923397
+PASS: regression log, nine measurements and all pixel checksums validated

@@ -1,0 +1,55 @@
+SDL12-RTG 1.2.14 r7 and SDL12RTG.library 1.8
+===========================================
+
+Development blog
+https://druid-of-hacra.github.io/sdl12-rtg/
+
+Changes in r7
+-------------
+
+- SDL_UpdateRects joins consecutive rectangles in a software window
+  when their union is a single strip. Complete rows can join too.
+- The window path clips updates to the client area and skips empty
+  rectangles. Pixels between separated tiles keep their old colours.
+- Indexed window updates reuse a valid 8-to-32-bit colour mapping
+  across multiple rectangles.
+- The 68k palette loop expands 32 indices per iteration.
+- Indexed blits to 32-bit surfaces process tightly packed rows as one
+  block when neither surface has padding.
+- Examples/update-tiles draws a moving band on a checkerboard and
+  submits the changed tiles once per frame.
+- The window-updates test reads back displayed pixels at 8, 16 and
+  32 bpp. Use --bench to time five update patterns.
+- The rtg-blit test checks conversions over 65535 pixels with padding
+  on either surface and with tightly packed rows.
+- SDL12RTG.library is now 1.8. The public headers and library vectors
+  are unchanged from r6.
+
+Window updates
+--------------
+
+Submit neighbouring tiles in row order in one SDL_UpdateRects call.
+On a 320x200 indexed window, 64 adjacent 8x8 tiles took 10.50 us in
+r7 and 45.21 us in r6. With three pixels between tiles, the same
+call took 46.44 us in r7 and 44.24 us in r6. A full window update
+took 114.68 us in r7 and 126.31 us in r6.
+
+These are medians of four passes per implementation in one WinUAE
+window, using the 68060 profile, 16 MiB JIT and a 32-bit Workbench.
+The test used 68020 + FPU code. It timed SDL_UpdateRects alone.
+Game frame rates and physical Amiga performance remain unmeasured.
+
+Using AHI
+---------
+
+Configure AHI unit 0. Start at low volume. AHI uses signed 8-bit or
+signed big-endian 16-bit samples. Pass NULL for the obtained spec if
+you want SDL to convert your PCM samples. Keep callback data alive
+until SDL_CloseAudio returns. Release SDL_LockAudio before closing.
+
+Experimental software gamma
+----------------------------
+
+Keep gamma at 1.0 in production games. A custom true-colour ramp makes
+the CPU correct every updated pixel on every presentation, even when
+the application sets the ramp only once. Use custom ramps for testing.

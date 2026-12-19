@@ -70,6 +70,11 @@ typedef struct SDL_BlitMap {
 /* Functions found in SDL_blit.c */
 extern int SDL_CalculateBlit(SDL_Surface *surface);
 
+#if defined( SDL_CLASSIC_RTG )
+// Expand an already mapped set of indexed shadow updates when possible.
+extern int SDL_ExpandIndexedRects( SDL_Surface *src, SDL_Surface *dst, int count, const SDL_Rect *rects );
+#endif
+
 /* Functions found in SDL_blit_{0,1,N,A}.c */
 extern SDL_loblit SDL_CalculateBlit0(SDL_Surface *surface, int complex);
 extern SDL_loblit SDL_CalculateBlit1(SDL_Surface *surface, int complex);

@@ -1,10 +1,22 @@
 ## SDL12-RTG for classic AmigaOS
 
-Build and run the [twelve AmigaShell examples](examples/README.md) to try sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
+Build and run the [thirteen AmigaShell examples](examples/README.md) to try partial window updates, sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r6/README.txt) and [shared](release/1.2.14-shared-r6/README.txt) installation instructions.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r7/README.txt) and [shared](release/1.2.14-shared-r7/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r6](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r6) · [Shared r6](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r6)
+[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r7](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r7) · [Shared r7](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r7)
+
+### Changes in r7
+
+- SDL_UpdateRects combines consecutive software window updates that cover a single horizontal or vertical strip. It can combine complete tile rows before expanding an indexed palette and uploading pixels to RTG.
+- The same path clips updates to the client area and skips empty rectangles. Gaps between tiles retain their previous pixels.
+- Indexed window updates can reuse one 8-to-32-bit colour mapping across separated rectangles. SDL falls back to normal blitting when the mapping changes.
+- Indexed blits to 32-bit surfaces process tightly packed rows as one block. The 68k loop handles 32 pixels at a time.
+- [rtg-blit](tests/rtg-blit.c) checks conversions larger than 65535 pixels with tightly packed rows and with padding on just one surface.
+- [update-tiles](examples/update-tiles.c) sends just the changed tiles in one call per frame.
+- [window-updates](tests/window-updates.c) checks the displayed pixels and compares SDL with direct CGX palette transfers on a 32-bit RTG Workbench.
+- [WinUAE measurements](MEASUREMENTS.txt) show the largest gain for adjacent tiles. [Individual timings](validation/2026-12-19-r7-batch/timings.csv) include slower results for separated tiles on the 68060.
+- The shared library is at revision 1.8. The public headers and vectors are unchanged.
 
 ### Changes in r6
 

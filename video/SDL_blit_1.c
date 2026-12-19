@@ -229,31 +229,33 @@ static void Blit1to3(SDL_BlitInfo *info)
 	}
 }
 
-// Expand eight palette indices per iteration in two independent groups.
-// Byte loads preserve the upper bits, so clear each index just once per row.
-static void Blit1to4( SDL_BlitInfo *info )
+// Expand 32 palette indices per iteration in groups of four.
+// Rows without padding can share one loop and one set of index registers.
+static void expand_indices( const Uint8 *src, Uint8 *row, const Uint32 *map,
+                            int width, int height, int srcskip, int dstskip )
 {
-    const Uint8 *src = info->s_pixels;
-    Uint8 *row = info->d_pixels;
-    const Uint32 *map = (const Uint32 *)info->table;
-    const int width = info->d_width;
-    for ( int y = 0; y < info->d_height; ++y )
+    if ( !srcskip && !dstskip && height > 1 )
+    {
+        width *= height;
+        height = 1;
+    }
+    for ( int y = 0; y < height; ++y )
     {
         Uint32 *dst = (Uint32 *)row;
         int remaining = width;
 #if defined( SDL_CLASSIC_RTG ) && defined( __GNUC__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS ) && \
     (defined( __mc68020__ ) || defined( __mc68030__ ) || defined( __mc68040__ ) || defined( __mc68060__ ))
-        if ( width >= 8 )
+        if ( width >= 32 )
         {
             Uint32 i0, i1, i2, i3;
-            int count = width / 8;
+            int count = width / 32;
             __asm__ volatile(
                 "moveq #0,%2\n\t"
                 "moveq #0,%3\n\t"
                 "moveq #0,%4\n\t"
                 "moveq #0,%5\n\t"
                 "1:\n\t"
-                ".rept 2\n\t"
+                ".rept 8\n\t"
                 "move.b (%0)+,%2\n\t"
                 "move.b (%0)+,%3\n\t"
                 "move.b (%0)+,%4\n\t"
@@ -264,22 +266,55 @@ static void Blit1to4( SDL_BlitInfo *info )
                 "move.l (0,%7,%5.l*4),(%1)+\n\t"
                 ".endr\n\t"
                 "subq.l #1,%6\n\t"
-                "bne.s 1b"
+                "bne.w 1b"
                 : "+&a"( src ), "+&a"( dst ), "=&d"( i0 ), "=&d"( i1 ),
                   "=&d"( i2 ), "=&d"( i3 ), "+&d"( count )
                 : "a"( map )
                 : "cc", "memory" );
-            remaining &= 7;
+            remaining &= 31;
         }
 #endif
         if ( remaining > 0 )
         {
             DUFFS_LOOP( *dst++ = map[*src++];, remaining );
         }
-        src += info->s_skip;
-        row += width * 4 + info->d_skip;
+        src += srcskip;
+        row += width * 4 + dstskip;
     }
 }
+
+// Expand a single indexed software blit using the selected palette.
+static void Blit1to4( SDL_BlitInfo *info )
+{
+    expand_indices( info->s_pixels, info->d_pixels, (const Uint32 *)info->table,
+                    info->d_width, info->d_height, info->s_skip, info->d_skip );
+}
+
+#if defined( SDL_CLASSIC_RTG )
+// Reuse a current software mapping for a batch of clipped shadow rectangles.
+int SDL_ExpandIndexedRects( SDL_Surface *src, SDL_Surface *dst, int count, const SDL_Rect *rects )
+{
+    const SDL_BlitMap *map = src->map;
+    if ( map->dst != dst || map->format_version != dst->format_version ||
+         SDL_MUSTLOCK( src ) || SDL_MUSTLOCK( dst ) ||
+         (src->flags & (SDL_HWACCEL | SDL_SRCALPHA | SDL_SRCCOLORKEY)) ||
+         !map->table || map->sw_data->blit != Blit1to4 )
+    {
+        return 0;
+    }
+    const Uint32 *palette = (const Uint32 *)map->table;
+    const int sp = src->pitch;
+    const int dp = dst->pitch;
+    for ( int i = 0; i < count; ++i )
+    {
+        const SDL_Rect *r = &rects[i];
+        const Uint8 *source = (const Uint8 *)src->pixels + r->y * sp + r->x;
+        Uint8 *dest = (Uint8 *)dst->pixels + r->y * dp + r->x * 4;
+        expand_indices( source, dest, palette, r->w, r->h, sp - r->w, dp - r->w * 4 );
+    }
+    return 1;
+}
+#endif
 
 static void Blit1to1Key(SDL_BlitInfo *info)
 {

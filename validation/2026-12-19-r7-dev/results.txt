@@ -1,0 +1,133 @@
+final20 Amiga SDL FORK TEST 68020 68882 0 max
+static
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+shared
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+r6-a r7-a lut-a PASS
+
+final40 Amiga SDL FORK TEST 68040 68040 0 max
+static
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+shared
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+r6-a r7-a lut-a PASS
+
+final60 Amiga SDL FORK TEST 68060 68060 0 max
+static
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+shared
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+r6-a r7-a lut-a lut-b r7-b r6-b PASS
+
+finaljit Amiga SDL FORK TEST 68060 68060 16384 max
+static
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+shared
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates
+r6-a r7-a lut-a lut-b r7-b r6-b PASS
+
+repeat0 Amiga SDL FORK TEST 68060 68060 0 max
+r7-c r6-c r6-d r7-d PASS
+
+repeat16384 Amiga SDL FORK TEST 68060 68060 16384 max
+r7-c r6-c r6-d r7-d PASS
+
+control Amiga SDL FORK TEST 68060 68060 16384 max
+1 r7 PASS
+2 r6 PASS
+3 r6 PASS
+4 r7 PASS
+5 r7 PASS
+6 r6 PASS
+7 r6 PASS
+8 r7 PASS
+update-tiles static RC=0
+update-tiles shared RC=0
+
+PASS: SDL tests completed
+PASS format matrix, clipping, empty rectangles, pitches, guards, colorkey
+PASS padded/clipped alpha matrix: surface, key+alpha, pixel alpha
+PASS native click coordinates, modifier mask and window expose
+PASS 816 mixer cases: signed samples, endian order, odd/zero lengths and guards
+PASS SDL/native resizable flags, client geometry and software mode restoration
+PASS 320x200 palette expansions: Flip=1 UpdateRect=1 tiles=1
+PASS RGB565 to BGRX: 65536 colours and offset rows
+PASS 1910 regression cases
+PASS: SDL tests completed
+PASS: shared SDL client completed
+PASS RTG blits
+PASS window updates
+PASS AHI audio
+PASS thread IDs, joins, signals and errors
+PASS semaphore, timeout and break
+PASS mutex, condition signal and broadcast
+PASS remove running timer and replace
+PASS multiple timers and interval changes
+PASS event shutdown, timer restart and signal balance
+PASS threads and timers
+PASS libnix module, callable export and missing symbol
+PASS CPU and loader ABI
+PASS pointer and cursor
+PASS IDCMP and Unicode
+PASS gamma RPort
+PASS BGRX masks and 81920 displayed RGB pixels
+PASS Workbench double click
+PASS Workbench icon and restore
+PASS gamma 16-bit client
+PASS RGB16PC fullscreen flip and partial upload, 81920 pixels
+PASS classic SDL APIs
+PASS iconv conversion, buffer bounds, errors and client free
+PASS relative motion, focus, window recreation and fullscreen
+PASS grab and iconv client completed
+PASS RTG blits
+PASS window updates
+PASS AHI audio
+PASS thread IDs, joins, signals and errors
+PASS semaphore, timeout and break
+PASS mutex, condition signal and broadcast
+PASS remove running timer and replace
+PASS multiple timers and interval changes
+PASS event shutdown, timer restart and signal balance
+PASS threads and timers
+PASS libnix module, callable export and missing symbol
+PASS CPU and loader ABI
+PASS pointer and cursor
+PASS IDCMP and Unicode
+PASS gamma RPort
+PASS BGRX masks and 81920 displayed RGB pixels
+PASS Workbench double click
+PASS Workbench icon and restore
+PASS gamma 16-bit client
+PASS RGB16PC fullscreen flip and partial upload, 81920 pixels
+PASS classic SDL APIs
+PASS iconv conversion, buffer bounds, errors and client free
+PASS relative motion, focus, window recreation and fullscreen
+PASS grab and iconv client completed
+PASS joystick
+PASS joystick
+PASS joystick
+PASS: regression log, nine measurements and all pixel checksums validated

@@ -2,6 +2,7 @@
  * LGPL-2.1-or-later. Run on a classic Amiga with a 32-bit Workbench. */
 #include <SDL/SDL.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // Make a palette with distinct red, green and blue values for each index.
@@ -58,6 +59,63 @@ done:
     {
         printf( "FAIL indexed width=%d key=%d\n", width, keyed );
     }
+    return ok;
+}
+
+// Cross 65535 pixels with a final partial group and optional one-sided padding.
+static int indexed_rows( int sp, int dp )
+{
+    const int size = 257;
+    SDL_Color colors[256];
+    Uint32 table[256];
+    Uint8 *source = malloc( size * sp );
+    Uint32 *output = malloc( (size*dp+2) * sizeof( Uint32 ) );
+    SDL_Surface *src = NULL;
+    SDL_Surface *dst = NULL;
+    int ok = 0;
+    if ( !source || !output )
+    {
+        goto done;
+    }
+    src = SDL_CreateRGBSurfaceFrom( source, size, size, 8, sp, 0, 0, 0, 0 );
+    dst = SDL_CreateRGBSurfaceFrom( output + 1, size, size, 32, dp * 4, 0xff000000, 0xff0000, 0xff00, 0 );
+    palette( colors );
+    if ( !src || !dst || !SDL_SetColors( src, colors, 0, 256 ) )
+    {
+        goto done;
+    }
+    for ( int i = 0; i < 256; ++i )
+    {
+        table[i] = SDL_MapRGB( dst->format, colors[i].r, colors[i].g, colors[i].b );
+    }
+    for ( int i = 0; i < size * sp; ++i )
+    {
+        source[i] = i * 37 + i / sp;
+    }
+    memset( output, 0xa5, (size*dp+2) * sizeof( Uint32 ) );
+    if ( SDL_BlitSurface( src, NULL, dst, NULL ) ||
+         output[0] != 0xa5a5a5a5u || output[size * dp + 1] != 0xa5a5a5a5u )
+    {
+        goto done;
+    }
+    for ( int y = 0; y < size; ++y )
+    {
+        for ( int x = 0; x < dp; ++x )
+        {
+            Uint32 expected = x < size ? table[source[y * sp + x]] : 0xa5a5a5a5u;
+            if ( output[1 + y * dp + x] != expected )
+            {
+                printf( "FAIL indexed rows sp=%d dp=%d x=%d y=%d\n", sp, dp, x, y );
+                goto done;
+            }
+        }
+    }
+    ok = 1;
+done:
+    SDL_FreeSurface( dst );
+    SDL_FreeSurface( src );
+    free( output );
+    free( source );
     return ok;
 }
 
@@ -212,6 +270,7 @@ int main( int argc, char **argv )
     }
     else
     {
+        ok = ok && indexed_rows( 257, 257 ) && indexed_rows( 260, 257 ) && indexed_rows( 257, 260 );
         for ( int rgbx = 0; ok && rgbx < 2; ++rgbx )
         {
             for ( int mode = 0; ok && mode < 3; ++mode )

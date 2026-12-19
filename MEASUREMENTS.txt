@@ -119,3 +119,72 @@ showed no consistent gain across the emulated CPU profiles.
 
 See validation/2026-12-17-r6-dev/ for the individual runs, checksums,
 binary hashes, pixel checks and reproduction steps.
+
+r7 development window updates versus r6, 2026-12-19
+---------------------------------------------------
+
+WinUAE, cpu_speed=max, Picasso96, 32-bit Workbench, 68020 + FPU clients,
+GCC 16, -O2, nix20. Mean host microseconds per SDL_UpdateRects call
+in a 320x200 indexed window. Each strip contains sixteen adjacent
+16x16 tiles. Each grid contains 64 adjacent 8x8 tiles.
+
+CPU     JIT KiB      Strip r6    Strip r7      Grid r6    Grid r7
+68020       0          271.19      116.89       729.93     154.44
+68040       0          281.29      111.39       767.75     147.28
+68060       0          286.60      156.39       868.18     198.16
+68060   16384           20.56       10.76        53.23      12.74
+
+With JIT on the 68060, a single 32x16 update took 2.35 us in r6 and
+2.60 us in r7. A full update took 123.88 and 143.33 us respectively.
+The spaced grid took 51.76 and 54.71 us. Without JIT, the full update
+averaged 1488 and 2152 us. The latter includes a 3645 us run. Host
+load varied. The gain applies to contiguous tiles. There is no
+evidence of a general speedup for games that repaint every pixel.
+
+Direct WriteLUTPixelArray on the same 68060 profile with JIT took
+330.10 us for the full frame and 26.23 us for the spaced grid. The
+direct test uses a prepared palette and does not maintain SDL's
+backing surface. It remains a benchmark option only.
+
+See validation/2026-12-19-r7-dev/ for the individual runs, configuration
+and checks. No physical Amiga or Roller performance was measured here.
+
+r7 follow-up, indexed expansion and sparse window updates, 2026-12-19
+--------------------------------------------------------------------
+
+The second r7 build expands tightly packed rows in a single loop,
+handles 32 indices per 68k iteration and reuses a valid software
+mapping across a list of indexed window updates.
+
+Paired comparison in a single 320x200 indexed window on a 32-bit
+Picasso96 Workbench. Median host microseconds per SDL_UpdateRects
+call over four alternating passes per implementation. The r6 column
+uses the r6 update and conversion code inside the same static r7 test
+process. All binaries target 68020 + FPU, GCC 16, -O2 and nix20.
+
+CPU    JIT KiB  Code     Frame   32x16    Strip    Grid   Sparse
+68020        0  r6     1535.06   41.44   299.40  769.35   794.32
+                r7     1587.43   32.44   117.18  148.11   793.65
+68040        0  r6     1497.49   32.46   311.14  805.21   866.55
+                r7     1404.61   33.38   115.26  148.41   832.47
+68060        0  r6     1506.41   32.69   315.46  885.57   803.89
+                r7     1368.99   31.56   118.01  164.80   891.89
+68060    16384  r6      126.31    2.19    17.96   45.21    44.24
+                r7      114.68    2.08     8.68   10.50    46.44
+
+Adjacent grid updates were 4.3 to 5.4 times as fast as in r6. Sparse
+results varied. On the 68060 the spaced grid took about 11% longer
+without JIT and 5% longer with JIT. Full updates took less time on
+the 68040 and 68060, and 3% longer on the 68020 in this comparison.
+
+Separate static binaries on the 68060 with JIT took 42.96 us (r6)
+and 34.29 us (r7) for 320x200 indexed conversion in RAM. The complete
+SDL_UpdateRect call including presentation took 113.77 and 105.10 us.
+The shared r7 client took 36.40 and 108.28 us respectively. These
+single samples are sensitive to host load. The unchanged colour key
+and alpha benchmarks also varied between runs.
+
+See validation/2026-12-19-r7-batch/ for the two methods, individual
+results, regression checks and hashes. All timings are from WinUAE
+with cpu_speed=max. Game frame times and physical hardware remain
+untested.

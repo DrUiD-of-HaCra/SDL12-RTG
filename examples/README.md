@@ -4,6 +4,7 @@ Each C file builds into a standalone AmigaShell program for a 68020 with FPU and
 
 | Program | What to try |
 |---|---|
+| [update-tiles](update-tiles.c) | Watch a diagonal band move across a checkerboard for four seconds. The program sends the changed cells to SDL_UpdateRects once per frame. |
 | [blit-modes](blit-modes.c) | Compare three gold discs on an indexed checkerboard. The left disc uses a colour key, the middle adds surface alpha 128, and the right fades from transparent to opaque using per-pixel alpha. The window closes after four seconds. |
 | [audio-tone](audio-tone.c) | Play a quiet 440 Hz square wave for one second. |
 | [audio-wav](audio-wav.c) | Pass a mono or stereo PCM WAV file as the first argument. SDL converts the samples for AHI. |
@@ -35,6 +36,7 @@ In the project WinUAE profile, launch the static examples from AmigaShell.
 ```text
 Stack 1048576
 CD Projects:SDL12-RTG/build/examples/static
+update-tiles
 blit-modes
 cursor-warp
 worker-timer
@@ -59,6 +61,23 @@ rtg-blit-static --bench
 ```
 
 The first two runs check pixels and padding. The benchmark reports elapsed milliseconds and operation counts for 320x200 surfaces. Divide milliseconds by frames to get the mean time per operation. `indexed-ram` measures palette expansion in memory. `indexed-update` includes the conversion and the window update.
+
+## Partial updates
+
+The [tile example](update-tiles.c) visits cells in row order. Adjacent changed cells can become one strip. Two complete strips of equal width can become one larger update. A gap stays untouched even if the application has already drawn into it.
+
+After building the test clients, run these commands on a 32-bit Workbench.
+
+```text
+Stack 1048576
+CD Projects:SDL12-RTG/tests/bin
+window-updates-static
+window-updates-shared
+window-updates-static --bench
+window-updates-static --lut
+```
+
+The default test reads the window back after updates on 8-, 16- and 32-bit software surfaces. The timing modes use the same 320x200 indexed image. `--bench` measures SDL_UpdateRects. `--lut` calls WriteLUTPixelArray directly with a prepared colour table and requires cybergraphics.library V41. Each result includes the operation count and elapsed milliseconds. Run the default test with the r7 development libraries because it exercises clipping at the window edges.
 
 ## Audio setup
 
