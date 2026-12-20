@@ -1,0 +1,15 @@
+flags=2 borders=4,16
+frame=0 expected=R rgb=255,0,0
+frame=1 expected=G rgb=0,255,0
+frame=2 expected=B rgb=0,0,255
+frame=3 expected=R rgb=255,0,0
+frame=4 expected=G rgb=0,255,0
+frame=5 expected=B rgb=0,0,255
+flags=80000002 borders=0,0
+frame=0 expected=R rgb=248,0,0
+frame=1 expected=G rgb=0,252,0
+frame=2 expected=B rgb=0,0,248
+frame=3 expected=R rgb=248,0,0
+frame=4 expected=G rgb=0,252,0
+frame=5 expected=B rgb=0,0,248
+PASS

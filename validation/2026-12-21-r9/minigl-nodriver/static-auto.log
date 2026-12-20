@@ -1,0 +1,8 @@
+mode=auto
+cycle=0 chip=2032920 fast=123059744 largest=122536936 vram=27363808 vramLargest=27363808 audio=0
+Library initialization failed:
+- Warp3D.library
+GL unavailable: Cannot open minigl.library (MiniGL 29.1 required)
+software bpp=16 pitch=640
+cycle=-1 chip=2032920 fast=123053696 largest=122536936 vram=27363808 vramLargest=27363808 audio=0
+PASS

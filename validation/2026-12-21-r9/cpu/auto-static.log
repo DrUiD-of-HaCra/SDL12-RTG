@@ -1,0 +1,6 @@
+mode=auto
+cycle=0 chip=2026816 fast=123887520 largest=122873320 vram=27324560 vramLargest=27324560 audio=0
+GL unavailable: Cannot open minigl.library (MiniGL 29.1 required)
+software bpp=16 pitch=640
+cycle=-1 chip=2026816 fast=123755616 largest=122873320 vram=27324560 vramLargest=27324560 audio=0
+PASS

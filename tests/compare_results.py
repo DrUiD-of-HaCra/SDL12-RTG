@@ -55,8 +55,16 @@ hashes = {
         ROOT / 'tests/bin/SDLTests-fork',
     ]
 }
+profile = ROOT.parents[1] / 'dev/sdl-fork-machine/SDL-Fork.uae'
+settings = {}
+if profile.exists( ):
+    for line in profile.read_text( encoding='latin1' ).splitlines( ):
+        key, _, value = line.partition( '=' )
+        settings[key] = value
+cpu = settings.get( 'cpu_model', 'unknown' )
+jit = settings.get( 'cachesize', 'unknown' )
 report = dict(
-    environment='WinUAE 68060, JIT 16384 KiB; host wall time; 640x480 RAM surfaces',
+    environment=f'WinUAE {cpu}, JIT {jit} KiB, host wall time, 640x480 RAM surfaces',
     target='68020 + FPU; GCC16; O2; nix20',
     correctness_cases=1910,
     checksums_match=True,

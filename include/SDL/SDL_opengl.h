@@ -26,6 +26,10 @@
 
 #include "SDL_config.h"
 
+#ifdef SDL_VIDEO_MINIGL
+#include "SDL_minigl.h"
+#else
+
 #ifdef __WIN32__
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
@@ -6554,3 +6558,5 @@ typedef void (APIENTRYP PFNGLSTRINGMARKERGREMEDYPROC) (GLsizei len, const GLvoid
 #endif
 #endif /* NO_SDL_GLEXT */
 /*@}*/
+
+#endif /* SDL_VIDEO_MINIGL */

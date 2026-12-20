@@ -59,7 +59,7 @@ void SDL_GL_UpdateRectsLock(SDL_VideoDevice *this, int numrects, SDL_Rect *rects
 
 static SDL_GrabMode SDL_WM_GrabInputOff(void);
 
-#if SDL_VIDEO_OPENGL
+#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
 static int lock_count = 0;
 #endif
 
@@ -552,6 +552,13 @@ SDL_Surface *SDL_SetVideoMode(int width, int height, int bpp, Uint32 flags) {
 	}
 
 	is_opengl = ((flags & SDL_OPENGL) == SDL_OPENGL);
+#ifdef SDL_VIDEO_MINIGL
+    if ( (flags&SDL_OPENGLBLIT) == SDL_OPENGLBLIT )
+    {
+        SDL_SetError( "MiniGL does not support SDL_OPENGLBLIT" );
+        return NULL;
+    }
+#endif
 	if ( is_opengl ) {
 		/* These flags are for 2D video modes only */
 		flags &= ~(SDL_HWSURFACE | SDL_DOUBLEBUF);
@@ -684,7 +691,7 @@ SDL_Surface *SDL_SetVideoMode(int width, int height, int bpp, Uint32 flags) {
 	SDL_WM_GrabInput(saved_grab);
 	SDL_GetRelativeMouseState(NULL, NULL); /* Clear first large delta */
 
-#if SDL_VIDEO_OPENGL
+#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
 	/* Load GL symbols (before MakeCurrent, where we need glGetString). */
 	if ( flags & (SDL_OPENGL | SDL_OPENGLBLIT) ) {
 
@@ -724,7 +731,7 @@ SDL_Surface *SDL_SetVideoMode(int width, int height, int bpp, Uint32 flags) {
 	if ((flags & SDL_OPENGLBLIT) == SDL_OPENGLBLIT ) {
 
 		/* Load GL functions for performing the texture updates */
-#if SDL_VIDEO_OPENGL
+#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
 
 		/* Create a software surface for blitting */
 #ifdef GL_VERSION_1_2
@@ -1477,6 +1484,11 @@ void *SDL_GL_GetProcAddress(const char *proc) {
 	void *func;
 
 	func = NULL;
+    if ( !video || !proc )
+    {
+        SDL_SetError( "GL lookup requires video and a function name" );
+        return NULL;
+    }
 	if ( video->GL_GetProcAddress ) {
 		if ( video->gl_config.driver_loaded ) {
 			func = video->GL_GetProcAddress(this, proc);
@@ -1591,7 +1603,7 @@ void SDL_GL_UpdateRectsLock(SDL_VideoDevice *this, int numrects, SDL_Rect *rects
 
 /* Update rects without state setting and changing (the caller is responsible for it) */
 void SDL_GL_UpdateRects(int numrects, SDL_Rect *rects) {
-#if SDL_VIDEO_OPENGL
+#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
 	SDL_VideoDevice *this = current_video;
 	SDL_Rect update, tmp;
 	int x, y, i;
@@ -1664,7 +1676,7 @@ void SDL_GL_UpdateRects(int numrects, SDL_Rect *rects) {
 
 /* Lock == save current state */
 void SDL_GL_Lock() {
-#if SDL_VIDEO_OPENGL
+#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
 	lock_count--;
 	if (lock_count==-1)
 	{
@@ -1711,7 +1723,7 @@ void SDL_GL_Lock() {
 
 /* Unlock == restore saved state */
 void SDL_GL_Unlock() {
-#if SDL_VIDEO_OPENGL
+#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
 	lock_count++;
 	if (lock_count==0)
 	{

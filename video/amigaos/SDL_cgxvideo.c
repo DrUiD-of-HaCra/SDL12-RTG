@@ -181,16 +181,15 @@ static int CGX_Available(void) {
 	return (l != NULL);
 }
 
-static void CGX_DeleteDevice(SDL_VideoDevice *device) {
-	if ( device ) {
-		if ( device->hidden ) {
-			free(device->hidden);
-		}
-		if ( device->gl_data ) {
-			free(device->gl_data);
-		}
-		free(device);
-	}
+// Release driver state even if video initialization stopped before opening a window.
+static void CGX_DeleteDevice( SDL_VideoDevice *device )
+{
+    if ( device )
+    {
+        CGX_GL_Quit( device );
+        free( device->hidden );
+        free( device );
+    }
 }
 
 static SDL_VideoDevice *CGX_CreateDevice(int devindex) {
@@ -202,18 +201,16 @@ static SDL_VideoDevice *CGX_CreateDevice(int devindex) {
 		memset(device, 0, (sizeof *device));
 		device->hidden = (struct SDL_PrivateVideoData *)
 				malloc((sizeof *device->hidden));
-		device->gl_data = (struct SDL_PrivateGLData *)
-				malloc((sizeof *device->gl_data));
-	}
-	if ((device == NULL) || (device->hidden == NULL) ||
-		(device->gl_data == NULL)) {
+    }
+    if ( !device || !device->hidden )
+    {
 		D(bug("Unable to create video device!\n"));
 		SDL_OutOfMemory();
 		CGX_DeleteDevice(device);
 		return (0);
 	}
 	memset(device->hidden, 0, sizeof(*device->hidden));
-	memset(device->gl_data, 0, sizeof(*device->gl_data));
+
 
 	/* Set the driver flags */
 	device->handles_any_size = 1;
@@ -708,6 +705,7 @@ static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
 
 void CGX_DestroyWindow(_THIS, SDL_Surface *screen) {
 	D(bug("Destroy Window...\n"));
+    CGX_GL_DestroyContext( this );
 	if ( this->GrabInput )
 	{
 		this->GrabInput( this, SDL_GRAB_OFF );
@@ -799,7 +797,8 @@ static struct Window *open_workbench_window( struct Screen *display, int left, i
                             IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS |
                                 IDCMP_NEWSIZE | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
 										WA_PubScreen, (ULONG)display,
-										WA_GimmeZeroZero, TRUE,
+                                        // MiniGL uses native window coordinates including borders.
+                                        WA_GimmeZeroZero, !(flags&SDL_OPENGL),
 										((flags&SDL_RESIZABLE)&&!(flags&SDL_NOFRAME)&&
                               window_zoom_box.Width>0)
                                 ? WA_Zoom
@@ -1125,21 +1124,15 @@ int CGX_CreateWindow( _THIS, SDL_Surface *screen, int w, int h, int bpp, Uint32 
 	screen->pitch = SDL_CalculatePitch(screen);
 	if ( CGX_ResizeImage(this, screen, flags) < 0 )return -1;
 
-	/* Make OpenGL Context if needed*/
-	if ( flags & SDL_OPENGL ) {
-
-		if ( this->gl_data->gl_active == 0 ) {
-			if ( CGX_GL_Init(this) < 0 )
-				return -1;
-			else
-				screen->flags |= SDL_OPENGL;
-		} else {
-			if ( CGX_GL_Update(this) < 0 )
-				return -1;
-			else
-				screen->flags |= SDL_OPENGL;
-		}
-	}
+    if ( flags & SDL_OPENGL )
+    {
+        if ( CGX_GL_Init( this, bpp ) < 0 )
+        {
+            CGX_DestroyWindow( this, screen );
+            return -1;
+        }
+        screen->flags |= SDL_OPENGL;
+    }
     _sdl_windowaddr = (ULONG)SDL_Window;
 	return 0;
 }
@@ -1402,7 +1395,7 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 	/* Set up the X11 window */
 	saved_flags = current->flags;
 
-	if ( SDL_Window && (saved_flags & SDL_OPENGL) == (flags & SDL_OPENGL)
+	if ( SDL_Window && !((saved_flags|flags)&SDL_OPENGL)
 		 && bpp == current->format->BitsPerPixel && !needcreate ) {
 		if ( CGX_ResizeWindow(this, current, width, height, flags) < 0 ) {
 			current = NULL;
@@ -1703,12 +1696,9 @@ static void CGX_VideoQuit(_THIS) {
 	/* The event thread should be done, so we can touch SDL_Display */
 	D(bug("CGX_VideoQuit\n"));
     CGX_QuitIcon( this );
+    CGX_GL_Quit( this );
 
 	if ( SDL_Display != NULL ) {
-		/* Clean up OpenGL */
-		if ( this->gl_data->gl_active == 1 ) {
-			CGX_GL_Quit(this);
-		}
 		/* Start shutting down the windows */
 		D(bug("Destroying image...\n"));
 		CGX_DestroyImage(this, this->screen);

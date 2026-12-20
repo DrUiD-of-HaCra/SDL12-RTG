@@ -157,7 +157,8 @@ typedef unsigned long long  uint64_t;
 
 /* Enable OpenGL support */
 
-//#define SDL_VIDEO_OPENGL	1 
+#define SDL_VIDEO_OPENGL 1
+#define SDL_VIDEO_MINIGL 1
 
 
 /* Enable assembly routines where available */

@@ -33,7 +33,7 @@
    This is designed to be easily converted to C++ in the future.
  */
 
-#if SDL_VIDEO_OPENGL
+#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
 #include "SDL_opengl.h"
 #endif /* SDL_VIDEO_OPENGL */
 
@@ -183,7 +183,7 @@ struct SDL_VideoDevice {
 	void (*GL_SwapBuffers)(_THIS);
 
   	/* OpenGL functions for SDL_OPENGLBLIT */
-#if SDL_VIDEO_OPENGL
+#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
 #if !defined(__WIN32__)
 #define WINAPI
 #endif
