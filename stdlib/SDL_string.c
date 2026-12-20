@@ -379,24 +379,30 @@ char *SDL_strrev(char *string)
 #endif
 
 #ifndef HAVE__STRUPR
-char *SDL_strupr(char *string)
+
+// Convert the string in place using unsigned character values.
+char *SDL_strupr( char *string )
 {
     char *bufp = string;
-    while ( *bufp ) {
-        *bufp = SDL_toupper((unsigned char) *bufp);
-	++bufp;
+    while ( *bufp )
+    {
+        *bufp = SDL_toupper( (unsigned char)*bufp );
+        ++bufp;
     }
     return string;
 }
 #endif
 
 #ifndef HAVE__STRLWR
-char *SDL_strlwr(char *string)
+
+// Convert the string in place using unsigned character values.
+char *SDL_strlwr( char *string )
 {
     char *bufp = string;
-    while ( *bufp ) {
-        *bufp = SDL_tolower((unsigned char) *bufp);
-	++bufp;
+    while ( *bufp )
+    {
+        *bufp = SDL_tolower( (unsigned char)*bufp );
+        ++bufp;
     }
     return string;
 }
@@ -454,54 +460,42 @@ static const char ntoa_table[] = {
 #endif /* ntoa() conversion table */
 
 #ifndef HAVE__LTOA
-char *SDL_ltoa(long value, char *string, int radix)
+
+// Take the magnitude in unsigned arithmetic, including the minimum value.
+char *SDL_ltoa( long value, char *string, int radix )
 {
-    char *bufp = string;
-
-    if ( value < 0 ) {
-        *bufp++ = '-';
-        value = -value;
+    if ( value < 0 && radix >= 2 && radix <= 36 )
+    {
+        string[0] = '-';
+        SDL_ultoa( 0 - (unsigned long)value, string + 1, radix );
     }
-    if ( value ) {
-        while ( value > 0 ) {
-            *bufp++ = ntoa_table[value % radix];
-            value /= radix;
-        }
-    } else {
-        *bufp++ = '0';
+    else
+    {
+        SDL_ultoa( (unsigned long)value, string, radix );
     }
-    *bufp = '\0';
-
-    /* The numbers went into the string backwards. :) */
-    if ( *string == '-' ) {
-        SDL_strrev(string+1);
-    } else {
-        SDL_strrev(string);
-    }
-
     return string;
 }
 #endif
 
 #ifndef HAVE__ULTOA
-char *SDL_ultoa(unsigned long value, char *string, int radix)
+
+// Write base 2 through 36, returning an empty string for invalid bases.
+char *SDL_ultoa( unsigned long value, char *string, int radix )
 {
-    char *bufp = string;
-
-    if ( value ) {
-        while ( value > 0 ) {
-            *bufp++ = ntoa_table[value % radix];
-            value /= radix;
-        }
-    } else {
-        *bufp++ = '0';
+    char *end = string;
+    if ( radix < 2 || radix > 36 )
+    {
+        *string = '\0';
+        return string;
     }
-    *bufp = '\0';
-
-    /* The numbers went into the string backwards. :) */
-    SDL_strrev(string);
-
-    return string;
+    do
+    {
+        *end++ = ntoa_table[value % radix];
+        value /= radix;
+    }
+    while ( value );
+    *end = '\0';
+    return SDL_strrev( string );
 }
 #endif
 
@@ -552,56 +546,42 @@ unsigned long SDL_strtoul(const char *string, char **endp, int base)
 #ifdef SDL_HAS_64BIT_TYPE
 
 #ifndef HAVE__I64TOA
-char *SDL_lltoa(Sint64 value, char *string, int radix)
+
+// Take the magnitude in unsigned arithmetic, including the minimum value.
+char *SDL_lltoa( Sint64 value, char *string, int radix )
 {
-    char *bufp = string;
-
-    if ( value < 0 ) {
-        *bufp++ = '-';
-        value = -value;
+    if ( value < 0 && radix >= 2 && radix <= 36 )
+    {
+        string[0] = '-';
+        SDL_ulltoa( 0 - (Uint64)value, string + 1, radix );
     }
-    if ( value ) {
-		int i=0;
-        while ( value > 0 ) {
-            *bufp++ = ntoa_table[value % radix];
-            value /= radix;
-			i++;
-        }
-    } else {
-        *bufp++ = '0';
+    else
+    {
+        SDL_ulltoa( (Uint64)value, string, radix );
     }
-    *bufp = '\0';
-
-    /* The numbers went into the string backwards. :) */
-    if ( *string == '-' ) {
-        SDL_strrev(string+1);
-    } else {
-        SDL_strrev(string);
-    }
-
     return string;
 }
 #endif
 
 #ifndef HAVE__UI64TOA
-char *SDL_ulltoa(Uint64 value, char *string, int radix)
+
+// Write base 2 through 36, returning an empty string for invalid bases.
+char *SDL_ulltoa( Uint64 value, char *string, int radix )
 {
-    char *bufp = string;
-
-    if ( value ) {
-        while ( value > 0 ) {
-            *bufp++ = ntoa_table[value % radix];
-            value /= radix;
-        }
-    } else {
-        *bufp++ = '0';
+    char *end = string;
+    if ( radix < 2 || radix > 36 )
+    {
+        *string = '\0';
+        return string;
     }
-    *bufp = '\0';
-
-    /* The numbers went into the string backwards. :) */
-    SDL_strrev(string);
-
-    return string;
+    do
+    {
+        *end++ = ntoa_table[value % radix];
+        value /= radix;
+    }
+    while ( value );
+    *end = '\0';
+    return SDL_strrev( string );
 }
 #endif
 

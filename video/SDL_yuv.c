@@ -37,6 +37,14 @@ SDL_Overlay *SDL_CreateYUVOverlay(int w, int h, Uint32 format,
 	const char *yuv_hwaccel;
 	SDL_Overlay *overlay;
 
+    if ( !display || w <= 0 || h <= 0 || (w & 1) || w > 32767 || h > 65535 ||
+         h > 0x7fffffff / (2*w) ||
+         ((format == SDL_YV12_OVERLAY || format == SDL_IYUV_OVERLAY) && (h & 1)) )
+    {
+        SDL_SetError( "Invalid YUV overlay dimensions or display" );
+        return NULL;
+    }
+
 	if ( (display->flags & SDL_OPENGL) == SDL_OPENGL ) {
 		SDL_SetError("YUV overlays are not supported in OpenGL mode");
 		return NULL;
@@ -91,6 +99,11 @@ int SDL_DisplayYUVOverlay(SDL_Overlay *overlay, SDL_Rect *dstrect)
 		return -1;
 	}
 
+    if ( !dstrect->w || !dstrect->h )
+    {
+        return 0;
+    }
+
 	/* Clip the rectangle to the screen area */
 	srcx = 0;
 	srcy = 0;
@@ -123,7 +136,7 @@ int SDL_DisplayYUVOverlay(SDL_Overlay *overlay, SDL_Rect *dstrect)
 		dsth -= extra;
 	}
 	if ( srcw <= 0 || srch <= 0 ||
-	     srch <= 0 || dsth <= 0 ) {
+	     dstw <= 0 || dsth <= 0 ) {
 		return 0;
 	}
 	/* Ugh, I can't wait for SDL_Rect to be int values */

@@ -183,3 +183,10 @@
 .safe _SDL_LoadObject,1
 .safe _SDL_LoadFunction,2
 .safe _SDL_UnloadObject,1
+# r8 additions. The 64-bit input occupies two words.
+.safe _SDL_strupr,1
+.safe _SDL_strlwr,1
+.safe _SDL_ltoa,3
+.safe _SDL_ultoa,3
+.safe _SDL_lltoa,4
+.safe _SDL_ulltoa,4

@@ -14,6 +14,10 @@ CLASSIC_API_OBJS := cpuinfo/SDL_cpuinfo.go file/SDL_loadso_amiga.go
 GOBJS += $(CLASSIC_API_OBJS)
 libSDL.a: $(CLASSIC_API_OBJS)
 
+# Rebuild the fallback conversions when the CRT feature list changes.
+stdlib/SDL_string.go: include/SDL/SDL_config_amigaos.h
+video/amigaos/SDL_cgxvideo.go video/amigaos/SDL_cgximage.go video/amigaos/SDL_cgxaccel.go: video/amigaos/SDL_cgxvideo.h
+
 # These private structures must agree across the static archive.
 audio/SDL_audio.go audio/SDL_mixer.go audio/amigaos/SDL_ahiaudio.go: audio/SDL_sysaudio.h
 audio/amigaos/SDL_ahiaudio.go: audio/amigaos/SDL_ahiaudio.h

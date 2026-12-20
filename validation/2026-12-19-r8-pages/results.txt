@@ -1,0 +1,74 @@
+SDL12-RTG r8 page flipping, 2026-12-19
+
+WinUAE 68060 + FPU, cpu_speed=max, Zorro III 32 MiB RTG, Picasso96,
+Workbench 3.1. Regression checks and examples used a 16384 KiB JIT
+cache. Timings include a second boot without JIT. The emulator's
+RTG vsync was off. No physical display timing claims.
+
+GCC 16, -mcpu=68020 -mhard-float -O2 -mcrt=nix20. tests/page-flip.c
+was timed with the static library. Run --bench followed by --reverse.
+Each timed interval covers at least 250 ms and at least four calls.
+The CSV reports total microseconds divided by total iterations.
+SW uses SDL_UpdateRect. HW uses a full bitmap blit. DB uses two
+screen buffers. The 16-bit request returns HW, recorded separately.
+See tests/surface-bench.md for the two workloads. No rendering, HUD
+or game logic is timed. The applications themselves were not changed.
+
+Both static and shared ran the complete regression suite including
+mode changes, 9 consecutive verified page exchanges per active mode,
+and a pair of same-size recreations. The checks read the bitmap in
+the screen RastPort and verify it matches the viewport. The window
+can retain the first bitmap. Each draw must leave the visible pixel
+unchanged until SDL_Flip. A fresh lock must read the older page.
+
+PASS 1910 regression cases
+PASS: regression log, nine measurements and all pixel checksums validated
+
+Identical static and shared results
+MODE 320 256 32 80000000 80000000 1280 320 256
+MODE 320 256 32 80000001 80000001 1280 320 256
+MODE 320 256 32 c0000001 c0000001 1280 320 256
+PASS two alternating pages, locked flip refused and old frames preserved
+MODE 640 480 32 80000000 80000000 2560 640 480
+MODE 640 480 32 80000001 80000001 2560 640 480
+MODE 640 480 32 c0000001 c0000001 2560 640 480
+PASS two alternating pages, locked flip refused and old frames preserved
+MODE 320 200 8 80000000 a0000000 320 320 200
+MODE 320 200 8 80000001 a0000001 320 320 200
+MODE 320 200 8 c0000001 e0000001 320 320 200
+PASS two alternating pages, locked flip refused and old frames preserved
+MODE 320 256 8 80000000 a0000000 320 320 256
+MODE 320 256 8 80000001 a0000001 320 320 256
+MODE 320 256 8 c0000001 e0000001 320 320 256
+PASS two alternating pages, locked flip refused and old frames preserved
+MODE 320 256 16 80000000 80000000 640 320 256
+MODE 320 256 16 80000001 80000001 640 320 256
+MODE 320 256 16 c0000001 80000001 640 320 256
+MODE 320 256 32 c0000001 c0000001 1280 320 256
+PASS two alternating pages, locked flip refused and old frames preserved
+MODE 320 256 32 c0000001 c0000001 1280 320 256
+PASS two alternating pages, locked flip refused and old frames preserved
+MODE 320 256 32 40000001 00000001 1280 1280 800
+MODE 320 256 32 00000000 00000000 1280 1280 800
+PASS page flip
+
+hw-sprites example
+static window  Screen HW=1 tile HW=1 accelerated=1 double=0
+static --full  Screen HW=1 tile HW=1 accelerated=1 double=0
+static --double  Screen HW=1 tile HW=1 accelerated=1 double=1
+shared window  Screen HW=1 tile HW=1 accelerated=1 double=0
+shared --full  Screen HW=1 tile HW=1 accelerated=1 double=0
+shared --double  Screen HW=1 tile HW=1 accelerated=1 double=1
+
+SHA-256
+ee3510961d9be3afd8d1f82adddc3250b8f3df9762d11ae69e9c1743773611ca  libSDL.a
+7aa1ff0b5075146e472aa24f0b5f8f8772886c70a72e7dafa7460d23450f79ae  build/shared-68020/SDL12RTG.library
+0ccf72efa9c56ad7f30d6c1781bf4ff6177eb4a9dad46aa0326ff5c5b63e683d  build/shared-68020/libSDL12RTG.a
+8e1eef7162014bb4d1abb1c6c40045d073eb0bcc694344626e09951858400e35  tests/bin/page-flip-static
+013bf16b0c3ee3f72b9d45514443e373f39836dbdc241b367e1b02396e46af9f  tests/bin/page-flip-shared
+aac5d016d4d49562487df8220a8bb7f900035815daa30f791908ed2fbcefa049  tests/bin/rtg-modes-static
+0ceb7968aebc79515c6e57b69da5607cbe0e568009e08466e5aebb04899d0cfe  tests/bin/rtg-modes-shared
+f2e78e78bdfd5d21c3c694de7118a48e349def3dd5eb821e0dcc3bf3953173e2  build/examples/static/hw-sprites
+23ad004f65dda85477d3ee966b40b8f65ca803b08717541bdb0977a5678ec5ad  build/examples/shared/hw-sprites
+1b744803faf2ec3de49c5e0589128b63ad932636081c852498d49d69327d305e  tests/page-flip.c
+b8956f5c29cdfeaeaf9618bda524bc97128d53cf4ae374128fb48f9cdc7d5a6b  examples/hw-sprites.c

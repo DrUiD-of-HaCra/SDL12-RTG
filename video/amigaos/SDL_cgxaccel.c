@@ -173,7 +173,14 @@ int CGX_SetHWColorKey(_THIS, SDL_Surface *surface, Uint32 key) {
 
 int CGX_CheckHWBlit(_THIS, SDL_Surface *src, SDL_Surface *dst) {
 	// Doesn't support yet alpha blitting
-	if ( this->hidden->swap_bytes )return 0;
+    // A byte-swapped display can still present two matching native RGB565 bitmaps.
+    if ( this->hidden->swap_bytes &&
+         (!src->hwdata || !dst->hwdata || !src->hwdata->bmap || !dst->hwdata->bmap ||
+          GetCyberMapAttr( src->hwdata->bmap, CYBRMATTR_PIXFMT ) != PIXFMT_RGB16 ||
+          GetCyberMapAttr( dst->hwdata->bmap, CYBRMATTR_PIXFMT ) != PIXFMT_RGB16) )
+    {
+        return 0;
+    }
 	if ( src->hwdata && !(src->flags & (SDL_SRCALPHA))) {
 		D(bug("CheckHW blit... OK!\n"));
 
@@ -267,13 +274,13 @@ int CGX_FillHWRect(_THIS, SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color) {
 			if ( this->screen->hwdata->lock ) {
 				UnLockBitMap(this->screen->hwdata->lock);
 				SetAPen(&temprp, color);
-				RectFill(&temprp, dstrect->x, dstrect->y, dstrect->w + dstrect->x, dstrect->h + dstrect->y);
+				RectFill(&temprp, dstrect->x, dstrect->y, dstrect->x + dstrect->w - 1, dstrect->y + dstrect->h - 1);
 				this->screen->hwdata->lock = LockBitMapTags(temprp.BitMap, LBMI_BASEADDRESS, (ULONG) & this->screen->pixels,
 															TAG_DONE);
 				return 0;
 			}
 			SetAPen(&temprp, color);
-			RectFill(&temprp, dstrect->x, dstrect->y, dstrect->w + dstrect->x, dstrect->h + dstrect->y);
+			RectFill(&temprp, dstrect->x, dstrect->y, dstrect->x + dstrect->w - 1, dstrect->y + dstrect->h - 1);
 		} else
 			FillPixelArray(&temprp, dstrect->x, dstrect->y, dstrect->w, dstrect->h, color);
 	}

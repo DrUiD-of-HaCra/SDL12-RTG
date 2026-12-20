@@ -470,7 +470,7 @@ extern DECLSPEC char * SDLCALL SDL_ltoa(long value, char *string, int radix);
 #ifdef HAVE__UITOA
 #define SDL_uitoa       _uitoa
 #else
-#define SDL_uitoa(value, string, radix)	SDL_ultoa((long)value, string, radix)
+#define SDL_uitoa(value, string, radix)	SDL_ultoa( (unsigned long)(value), (string), (radix) )
 #endif
 
 #ifdef HAVE__ULTOA

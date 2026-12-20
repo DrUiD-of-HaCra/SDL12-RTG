@@ -188,3 +188,107 @@ See validation/2026-12-19-r7-batch/ for the two methods, individual
 results, regression checks and hashes. All timings are from WinUAE
 with cpu_speed=max. Game frame times and physical hardware remain
 untested.
+
+SDL_SoftStretch in RAM, r8 development vs static r7, 2026-12-19
+--------------------------------------------------------------
+WinUAE 68060 + FPU, cpu_speed=max, JIT off or 16384 KiB. GCC 16,
+68020 + FPU, -O2, nix20. The same tests/stretch.c --bench client
+was linked against the unpacked r7 archive and the local r8 archive.
+Both surfaces were in RAM. Each case used a 320x200 source, one
+warm-up and at least 300 ms of timed calls. Each configuration ran
+r7, r8, r8, r7 in one boot. Times are combined milliseconds divided
+by combined calls for each build.
+
+32 bpp target    JIT KiB      r7 ms      r8 ms    r7 / r8
+640x400                0     12.583      2.234      5.63x
+480x300                0      9.167      3.005      3.05x
+213x133                0      2.201      0.850      2.59x
+640x400            16384      1.220      0.546      2.23x
+480x300            16384      0.713      0.512      1.39x
+213x133            16384      0.125      0.129      0.97x
+
+The 32-bit downscale with JIT took slightly longer in this sample.
+Small differences are sensitive to host load. These measurements
+exclude conversion, RTG presentation and game logic. Physical Amiga
+performance is unmeasured. See validation/2026-12-19-r8-dev/ for the
+individual counts and elapsed times at 8, 16, 24 and 32 bpp.
+
+RTG surface requests, r8 development, 2026-12-19
+------------------------------------------------
+WinUAE 68060 + FPU, cpu_speed=max, Picasso96, 32 MiB RTG, no vsync.
+Static tests/surface-bench.c, GCC 16, -mcpu=68020 -mhard-float -O2
+-mcrt=nix20. The standard Workbench is 32-bit. A separate public
+16-bit screen allowed direct comparisons in 16-bit windows. Both
+requests in a 16-bit window on the 32-bit Workbench gave software
+surfaces. Those samples are retained only in calls.csv.
+
+Each row below covers 32 opaque 32x32 sprite blits plus a full flip.
+Times are milliseconds per iteration, pooled across SW/HW and HW/SW
+orders by summing elapsed times and dividing by total iterations.
+SW/HW above 1 means hardware was faster.
+
+JIT KiB  size     bpp  display       SW ms     HW ms     SW/HW
+  16384  320x256   32  window32      0.259     0.043     6.06x
+  16384  320x256   16  fullscreen    0.252     0.175     1.44x
+  16384  320x256   32  fullscreen    0.243     0.041     5.95x
+  16384  640x480   32  window32      0.783     0.237     3.30x
+  16384  640x480   16  fullscreen    0.825     0.758     1.09x
+  16384  640x480   32  fullscreen    0.993     0.207     4.78x
+      0  320x256   32  window32      1.660     0.428     3.88x
+      0  320x256   16  fullscreen    2.627     2.538     1.03x
+      0  320x256   32  fullscreen    1.607     0.398     4.04x
+      0  640x480   32  window32      8.039     1.064     7.56x
+      0  640x480   16  fullscreen   16.077    15.808     1.02x
+      0  640x480   32  fullscreen    8.120     1.050     7.73x
+  16384  320x256   16  window16      0.163     0.129     1.26x
+  16384  640x480   16  window16      0.328     0.359     0.91x
+      0  320x256   16  window16      1.887     1.668     1.13x
+      0  640x480   16  window16      5.507     4.867     1.13x
+
+For these opaque tiles, hardware reduced the time of every 32-bit
+sprite-plus-flip case, with or without JIT. At 16 bpp gains were
+smaller, and the 640x480 window with JIT was slower. Full fills at
+16 bpp were slower on hardware throughout. CPU drawing plus a flip
+gave mixed results. The 640x480 32-bit window with JIT gave ratios
+of 0.62 and 1.09 in opposite orders, so a single run can mislead.
+
+The timing loop excludes setup, RPort checks and game logic. The
+classic build presents by copying. No synchronized page flips were
+measured. WinUAE results depend on the host. Physical RTG performance
+requires a hardware run. See tests/surface-bench.md for workload
+definitions and validation/2026-12-19-r8-surfaces/ for raw counts,
+individual ratios, configuration and the auxiliary 16-bit client.
+
+Fullscreen page flipping, r8 development, 2026-12-19
+---------------------------------------------------
+WinUAE 68060 + FPU, cpu_speed=max, Picasso96, 32 MiB RTG, no vsync.
+Static tests/page-flip.c built for 68020 + FPU with GCC 16, -O2 and
+nix20. Two passes in opposite orders, pooled by total calls. SW uses
+SDL_UpdateRect. HW copies the backing bitmap. DB exchanges Intuition
+screen pages. Times below are microseconds per API workload.
+
+                              present only        copy and present
+JIT KiB  size     bpp        SW      HW      DB        SW      HW      DB
+  16384  320x200    8      42.39    3.70   10.07     72.09   38.53   44.14
+  16384  320x256    8      50.75    3.67    9.98     90.28   43.23   50.66
+  16384  320x256   32     100.60    8.15    9.28    256.94  164.37  158.98
+  16384  640x480   32     386.70   52.48    9.44    980.39  661.82  600.24
+      0  320x200    8     169.26   23.50   35.65    246.91  130.58  129.53
+      0  320x256    8     212.04   20.89   33.85    316.46  138.89  143.88
+      0  320x256   32     547.64   25.41   31.12    954.20  428.08  461.25
+      0  640x480   32    2324.07   76.44   30.17   4353.45 1510.57 1541.54
+
+At 640x480x32 exchanging pages avoids the final bitmap blit. With
+JIT, presenting took 9.44 us vs 52.48 us for HW. Including the
+application's own copy reduced the difference to 600 vs 662 us.
+Without JIT that combined case was slightly slower with DB.
+
+At 320x200x8 single-buffer HW presented faster than DB with and
+without JIT. Adding a 64,000-byte copy brought the two closer.
+A 16-bit RGB16PC screen kept a single hardware buffer. Its requested
+DB results are fallback samples. These timing loops omit rendering,
+HUD, audio, input and vertical synchronization. Game performance and
+physical RTG behaviour require separate runs.
+
+See validation/2026-12-19-r8-pages/ for counts, flags and checks.
+Earlier r8-dev and r8-surfaces reports predate the page-flip path.

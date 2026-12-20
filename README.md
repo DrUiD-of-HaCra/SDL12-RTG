@@ -1,10 +1,35 @@
 ## SDL12-RTG for classic AmigaOS
 
-Build and run the [thirteen AmigaShell examples](examples/README.md) to try partial window updates, sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
+Build and run the [fifteen AmigaShell examples](examples/README.md) to try fullscreen page flipping, YUV playback, partial window updates, sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r7/README.txt) and [shared](release/1.2.14-shared-r7/README.txt) installation instructions.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r8/README.txt) and [shared](release/1.2.14-shared-r8/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r7](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r7) · [Shared r7](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r7)
+[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r8](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r8) · [Shared r8](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r8)
+
+### Changes in r8
+
+- SDL_strupr and SDL_strlwr use SDL's in-place conversions on classic AmigaOS.
+- SDL_uitoa, SDL_ltoa, SDL_ultoa, SDL_lltoa and SDL_ulltoa work with the bundled runtime, including signed minima and bases 2 through 36.
+- SDL12RTG.library 1.9 appends six vectors. SDL_uitoa uses SDL_ultoa. Install the matching resident library before using these functions in a shared client.
+- SDL_WM_ToggleFullScreen preserves software surfaces and their pixels when the window and private screen use matching true-colour RTG formats. It returns zero for locked or hardware surfaces and incompatible modes. Clients should reacquire the native window pointer after a successful switch.
+- SDL_GetVideoInfo reports total VRAM in KiB for the active Picasso96 board when available. Zero means unknown.
+- The CGX driver reports hardware blits for supported bitmap formats and no longer advertises accelerated software-to-hardware blits.
+- Offscreen hardware surfaces follow the SDL backing bitmap's pixel format. This fixes incorrect sprite colours on RGB16PC displays.
+- Matching RGB565 hardware bitmaps can use accelerated opaque blits on a byte-swapped display.
+- The [surface benchmark](tests/surface-bench.md) verifies displayed pixels and compares drawing, full flips and partial updates. [WinUAE comparisons](validation/2026-12-19-r8-surfaces/comparison.csv) show the largest consistent sprite gains at 32 bpp.
+- [rtg-modes](tests/rtg-modes.c) checks window switching, mouse grab, hardware fills, locks, accelerated blits and the flags returned for SDL_DOUBLEBUF.
+- SDL_Flip can exchange two Intuition screen bitmaps on exact-size 8-bit LUT8 and 32-bit BGRA32 fullscreen displays. Check SDL_DOUBLEBUF in the returned flags. Windows and RGB16PC displays keep the single-buffer path.
+- Hardware fills on indexed surfaces respect the last pixel of the requested rectangle.
+- Recreating a fullscreen surface releases its previous screen buffers and clears stale hardware palette flags.
+- [hw-sprites](examples/hw-sprites.c) redraws 32 opaque sprites and prints the actual acceleration and page-flip flags.
+- [page-flip](tests/page-flip.c) checks the active bitmap, preserved back page, locked flips and mode changes. [Presentation timings](validation/2026-12-19-r8-pages/timings.csv) separate the cost of copying a complete frame from the cost of presenting it.
+- Software YUV overlays respect RGB24 byte order and row padding on 68k.
+- Doubled packed YUV overlays keep the correct row spacing inside a larger surface.
+- Indexed YUV displays use a greyscale palette and the luma channel for both planar and packed formats.
+- [yuv](tests/yuv.c) checks five overlay formats at four pixel depths by reading the displayed pixels.
+- [yuv-play](examples/yuv-play.c) plays raw I420 frames or generates a moving test pattern.
+- SDL_SoftStretch samples source pixels directly, reuses repeated rows in RAM and has fast paths for identical and doubled widths.
+- [stretch](tests/stretch.c) checks offsets, padding, guards and sampling. [WinUAE measurements](validation/2026-12-19-r8-dev/timings.csv) compare scaling in RAM against r7.
 
 ### Changes in r7
 

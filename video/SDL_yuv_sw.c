@@ -21,6 +21,7 @@
 */
 #define static 
 #include "SDL_config.h"
+#include "SDL_endian.h"
 
 /* This is the software implementation of the YUV video overlay support */
 
@@ -219,11 +220,10 @@ static void Color24DitherYV12Mod1X( int *colortab, Uint32 *rgb_2_pix,
     int cols_2 = cols / 2;
 
     row1 = out;
-    row2 = row1 + cols*3 + mod*3;
+    row2 = row1 + cols * 3 + mod;
     lum2 = lum + cols;
 
-    mod += cols + mod;
-    mod *= 3;
+    mod += cols * 3 + mod;
 
     y = rows / 2;
     while( y-- )
@@ -357,65 +357,24 @@ static void Color32DitherYV12Mod1X( int *colortab, Uint32 *rgb_2_pix,
     }
 }
 
-static void Grey8DitherYV12Mod1X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
-{ // for mp4 used 
-    unsigned char* row1;
-    unsigned char* row2;
-    unsigned char* lum2;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
-
-    row1 = (unsigned char *) out;
-    row2 = row1 + cols + mod;
-    lum2 = lum + cols;
-
-    mod += cols + mod;
-
-    y = rows / 2;
-    while( y-- )
+// The indexed display uses the luma byte of each planar or packed pixel.
+static void copy_luma( const SDL_Overlay *overlay, const Uint8 *src, Uint8 *dst, int pitch )
+{
+    for ( int y = 0; y < overlay->h; ++y )
     {
-        x = cols_2;
-        while( x-- )
+        if ( overlay->planes == 3 )
         {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            ++cr; ++cb;
-
-            L = *lum++;
-            *row1++ = L;
-				
-
-            L = *lum++;
-            *row1++ = L;
-
-            ///* Now, do second row.  */
-
-            L = *lum2++;
-            *row2++ = L;
-
-            L = *lum2++;
-            *row2++ = L;
+            SDL_memcpy( dst, src, overlay->w );
         }
-
-        /*
-         * These values are at the start of the next line, (due
-         * to the ++'s above),but they need to be at the start
-         * of the line after that.
-         */
-        lum  += cols;
-        lum2 += cols;
-        row1 += mod;
-        row2 += mod;
+        else
+        {
+            for ( int x = 0; x < overlay->w; ++x )
+            {
+                dst[x] = src[x * 2];
+            }
+        }
+        src += overlay->pitches[0];
+        dst += pitch;
     }
 }
 
@@ -504,7 +463,7 @@ static void Color24DitherYV12Mod2X( int *colortab, Uint32 *rgb_2_pix,
 {
     unsigned int value;
     unsigned char* row1 = out;
-    const int next_row = (cols*2 + mod) * 3;
+    const int next_row = cols * 6 + mod;
     unsigned char* row2 = row1 + 2*next_row;
     unsigned char* lum2;
     int x, y;
@@ -515,7 +474,7 @@ static void Color24DitherYV12Mod2X( int *colortab, Uint32 *rgb_2_pix,
 
     lum2 = lum + cols;
 
-    mod = next_row*3 + mod*3;
+    mod = next_row * 3 + mod;
 
     y = rows / 2;
     while( y-- )
@@ -730,7 +689,6 @@ static void Color24DitherYUY2Mod1X( int *colortab, Uint32 *rgb_2_pix,
     int cols_2 = cols / 2;
 
     row = (unsigned char*) out;
-    mod *= 3;
     y = rows;
     while( y-- )
     {
@@ -854,7 +812,7 @@ static void Color16DitherYUY2Mod2X( int *colortab, Uint32 *rgb_2_pix,
             row++;
 
         }
-        row += next_row;
+        row += next_row + mod / 2;
     }
 }
 
@@ -865,7 +823,7 @@ static void Color24DitherYUY2Mod2X( int *colortab, Uint32 *rgb_2_pix,
 {
     unsigned int value;
     unsigned char* row = out;
-    const int next_row = (cols*2 + mod) * 3;
+    const int next_row = cols * 6 + mod;
     int x, y;
     int cr_r;
     int crb_g;
@@ -910,7 +868,7 @@ static void Color24DitherYUY2Mod2X( int *colortab, Uint32 *rgb_2_pix,
             row += 2*3;
 
         }
-        row += next_row;
+        row += next_row + mod;
     }
 }
 
@@ -926,7 +884,6 @@ static void Color32DitherYUY2Mod2X( int *colortab, Uint32 *rgb_2_pix,
     int crb_g;
     int cb_b;
     int cols_2 = cols / 2;
-    mod+=mod;
     y = rows;
     while( y-- )
     {
@@ -958,7 +915,7 @@ static void Color32DitherYUY2Mod2X( int *colortab, Uint32 *rgb_2_pix,
 
         }
 
-        row += next_row;
+        row += next_row + mod;
     }
 }
 
@@ -1000,27 +957,11 @@ SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_S
 	int i;
 	int CR, CB;
 	Uint32 Rmask, Gmask, Bmask;
-    //new start
-	/* Only RGB packed pixel conversion supported */
-	if ( (display->format->BytesPerPixel != 1) &&
-	     (display->format->BytesPerPixel != 2) &&
-		 (display->format->BytesPerPixel != 3) &&
-	     (display->format->BytesPerPixel != 4) ) {
-		SDL_SetError("Can't use YUV data on non 16/24/32 bit surfaces");
-		return(NULL);
-	}
-    if (display->format->BytesPerPixel == 1)
-	{
-	 struct SDL_Color color;
-      for (i=0;i<256;i++)
-	  {
-		  color.r=i;
-		  color.g=i;
-		  color.b=i;
-		  SDL_SetColors(display,&color,i,1);
-	  }
-	}
-	//new end
+    if ( display->format->BitsPerPixel < 8 || display->format->BytesPerPixel > 4 )
+    {
+        SDL_SetError( "Unsupported YUV display format" );
+        return NULL;
+    }
 	/* Verify that we support the format */
 	switch (format) {
 	    case SDL_YV12_OVERLAY:
@@ -1051,7 +992,7 @@ SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_S
 	overlay->hwfuncs = &sw_yuvfuncs;
 
 	/* Create the pixel data and lookup tables */
-	swdata = (struct private_yuvhwdata *)SDL_malloc(sizeof *swdata);
+	swdata = SDL_calloc( 1, sizeof( *swdata ) );
 	overlay->hwdata = swdata;
 	if ( swdata == NULL ) {
 		SDL_OutOfMemory();
@@ -1061,20 +1002,37 @@ SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_S
 	swdata->stretch = NULL;
 	swdata->display = display;
 	swdata->pixels = (Uint8 *) SDL_malloc(width*height*2);
-	swdata->colortab = (int *)SDL_malloc(4*256*sizeof(int));
+    if ( !swdata->pixels )
+    {
+        SDL_OutOfMemory( );
+        SDL_FreeYUVOverlay( overlay );
+        return NULL;
+    }
+    if ( display->format->BytesPerPixel == 1 )
+    {
+        SDL_Color grey[256];
+        for ( i = 0; i < 256; ++i )
+        {
+            grey[i] = (SDL_Color){ i, i, i, 0 };
+        }
+        SDL_SetColors( display, grey, 0, 256 );
+        goto setup_planes;
+    }
+    swdata->colortab = SDL_malloc( 4 * 256 * sizeof( int ) );
+    swdata->rgb_2_pix = SDL_malloc( 3 * 768 * sizeof( Uint32 ) );
+    if ( !swdata->colortab || !swdata->rgb_2_pix )
+    {
+        SDL_OutOfMemory( );
+        SDL_FreeYUVOverlay( overlay );
+        return NULL;
+    }
 	Cr_r_tab = &swdata->colortab[0*256];
 	Cr_g_tab = &swdata->colortab[1*256];
 	Cb_g_tab = &swdata->colortab[2*256];
 	Cb_b_tab = &swdata->colortab[3*256];
-	swdata->rgb_2_pix = (Uint32 *)SDL_malloc(3*768*sizeof(Uint32));
 	r_2_pix_alloc = &swdata->rgb_2_pix[0*768];
 	g_2_pix_alloc = &swdata->rgb_2_pix[1*768];
 	b_2_pix_alloc = &swdata->rgb_2_pix[2*768];
-	if ( ! swdata->pixels || ! swdata->colortab || ! swdata->rgb_2_pix ) {
-		SDL_OutOfMemory();
-		SDL_FreeYUVOverlay(overlay);
-		return(NULL);
-	}
 
 	/* Generate the tables for the display surface */
 	for (i=0; i<256; i++) {
@@ -1100,7 +1058,16 @@ SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_S
 		g_2_pix_alloc[i+256] = i >> (8 - number_of_bits_set(Gmask));
 		g_2_pix_alloc[i+256] <<= free_bits_at_bottom(Gmask);
 		b_2_pix_alloc[i+256] = i >> (8 - number_of_bits_set(Bmask));
-		b_2_pix_alloc[i+256] <<= free_bits_at_bottom(Bmask);
+        b_2_pix_alloc[i+256] <<= free_bits_at_bottom(Bmask);
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+        // The 24-bit converters emit the low byte first.
+        if ( display->format->BytesPerPixel == 3 )
+        {
+            r_2_pix_alloc[i + 256] = SDL_Swap32( r_2_pix_alloc[i + 256] ) >> 8;
+            g_2_pix_alloc[i + 256] = SDL_Swap32( g_2_pix_alloc[i + 256] ) >> 8;
+            b_2_pix_alloc[i + 256] = SDL_Swap32( b_2_pix_alloc[i + 256] ) >> 8;
+        }
+#endif
 	}
 
 	/*
@@ -1175,12 +1142,6 @@ SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_S
 #endif
 			swdata->Display2X = Color32DitherYV12Mod2X;
 		}
-		//new
-		if ( display->format->BytesPerPixel == 1 ) {
-			swdata->Display1X = Grey8DitherYV12Mod1X;
-			swdata->Display2X = Grey8DitherYV12Mod1X;
-		}
-		//new
 		break;
 	    case SDL_YUY2_OVERLAY:
 	    case SDL_UYVY_OVERLAY:
@@ -1204,6 +1165,7 @@ SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_S
 		break;
 	}
 
+setup_planes:
 	/* Find the pitch and offset values for the overlay */
 	overlay->pitches = swdata->pitches;
 	overlay->pixels = swdata->planes;
@@ -1267,7 +1229,8 @@ int SDL_DisplayYUV_SW(_THIS, SDL_Overlay *overlay, SDL_Rect *src, SDL_Rect *dst)
 		*/
 		stretch = 1;
 	} else if ( (src->w != dst->w) || (src->h != dst->h) ) {
-		if ( (dst->w == 2*src->w) &&
+		if ( swdata->display->format->BytesPerPixel != 1 &&
+             !(swdata->display->pitch & 3) && (dst->w == 2*src->w) &&
 		     (dst->h == 2*src->h) ) {
 			scale_2x = 1;
 		} else {
@@ -1334,24 +1297,32 @@ int SDL_DisplayYUV_SW(_THIS, SDL_Overlay *overlay, SDL_Rect *src, SDL_Rect *dst)
 			+ dst->x * display->format->BytesPerPixel
 			+ dst->y * display->pitch;
 	}
-	mod = (display->pitch / display->format->BytesPerPixel);
-
-	if ( scale_2x ) {
-		mod -= (overlay->w * 2);
-		swdata->Display2X(swdata->colortab, swdata->rgb_2_pix,
-		                  lum, Cr, Cb, dstp, overlay->h, overlay->w, mod);
-	} else {
-		mod -= overlay->w;
-		swdata->Display1X(swdata->colortab, swdata->rgb_2_pix,
-		                  lum, Cr, Cb, dstp, overlay->h, overlay->w, mod);
-	}
+    int bytes = display->format->BytesPerPixel;
+    if ( bytes == 1 )
+    {
+        copy_luma( overlay, lum, dstp, display->pitch );
+    }
+    else
+    {
+        // RGB24 padding can contain a fraction of a pixel. Pass bytes there.
+        mod = display->pitch - overlay->w * bytes * (scale_2x ? 2 : 1);
+        if ( bytes != 3 )
+        {
+            mod /= bytes;
+        }
+        (scale_2x ? swdata->Display2X : swdata->Display1X)(
+            swdata->colortab, swdata->rgb_2_pix, lum, Cr, Cb, dstp, overlay->h, overlay->w, mod );
+    }
 	if ( SDL_MUSTLOCK(display) ) {
 		SDL_UnlockSurface(display);
 	}
 	if ( stretch ) {
 		
 		display = swdata->display;
-		SDL_SoftStretch(swdata->stretch, src, display, dst);
+        if ( SDL_SoftStretch( swdata->stretch, src, display, dst ) < 0 )
+        {
+            return -1;
+        }
 	}
 	SDL_UpdateRects(display, 1, dst);
 

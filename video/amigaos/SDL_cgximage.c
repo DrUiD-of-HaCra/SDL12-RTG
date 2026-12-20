@@ -93,9 +93,6 @@ static void CGX_NormalUpdate(_THIS, int numrects, SDL_Rect *rects);
 
 static void CGX_FakeUpdate(_THIS, int numrects, SDL_Rect *rects);
 
-BOOL SafeDisp = TRUE, SafeChange = TRUE;
-struct MsgPort *safeport = NULL, *dispport = NULL;
-ULONG safe_sigbit, disp_sigbit;
 int use_picasso96 = 0;
 
 Uint32 SDL_Swap2x16_b(Uint32 x) {
@@ -143,7 +140,104 @@ void bcopy_swap2(APTR dst, APTR src, int size) {
 
 #if 1
 
-int CGX_SetupImage(_THIS, SDL_Surface *screen) {
+// Free only Intuition's handles. Neither bitmap belongs to FreeBitMap.
+static void release_pages( _THIS )
+{
+    for ( int i = 1; i >= 0; --i )
+    {
+        if ( this->hidden->SB[i] )
+        {
+            FreeScreenBuffer( SDL_Display, this->hidden->SB[i] );
+            this->hidden->SB[i] = NULL;
+        }
+    }
+    if ( this->hidden->swap_port )
+    {
+        DeleteMsgPort( this->hidden->swap_port );
+        this->hidden->swap_port = NULL;
+    }
+    this->hidden->bmap = NULL;
+    this->hidden->front_page = 0;
+    this->hidden->dbuffer = 0;
+}
+
+// Only advance after Intuition accepts the new front page. Wait for both
+// replies so the old page is writable and both messages can be reused.
+static int swap_pages( _THIS )
+{
+    int next = this->hidden->front_page ^ 1;
+    struct MsgPort *port = this->hidden->swap_port;
+    if ( !ChangeScreenBuffer( SDL_Display, this->hidden->SB[next] ) )
+    {
+        return 0;
+    }
+    for ( int i = 0; i < 2; ++i )
+    {
+        WaitPort( port );
+        GetMsg( port );
+    }
+    this->hidden->front_page = next;
+    this->hidden->bmap = this->hidden->SB[next ^ 1]->sb_BitMap;
+    return 1;
+}
+
+// Use two actual screen bitmaps only when the SDL and native layouts agree.
+static int setup_pages( _THIS, SDL_Surface *screen )
+{
+    ULONG format = GetCyberMapAttr( SDL_Display->RastPort.BitMap, CYBRMATTR_PIXFMT );
+    if ( !(screen->flags & SDL_FULLSCREEN) || !currently_fullscreen ||
+         this->hidden->swap_bytes || this->hidden->gamma_active ||
+         screen->w != SDL_Display->Width || screen->h != SDL_Display->Height ||
+         screen->format->BitsPerPixel != this->hidden->depth ||
+         !((this->hidden->depth == 8 && format == PIXFMT_LUT8) ||
+           (this->hidden->depth == 32 && format == PIXFMT_BGRA32 &&
+            screen->format->Rmask == 0x0000ff00 && screen->format->Bmask == 0xff000000)) )
+    {
+        return 0;
+    }
+    this->hidden->swap_port = CreateMsgPort( );
+    if ( !this->hidden->swap_port )
+    {
+        return 0;
+    }
+    for ( int i = 0; i < 2; ++i )
+    {
+        struct ScreenBuffer *page = AllocScreenBuffer( SDL_Display, NULL,
+                                                       i ? SB_COPY_BITMAP : SB_SCREEN_BITMAP );
+        this->hidden->SB[i] = page;
+        if ( !page || !page->sb_BitMap ||
+             GetCyberMapAttr( page->sb_BitMap, CYBRMATTR_PIXFMT ) != format )
+        {
+            release_pages( this );
+            return 0;
+        }
+        page->sb_DBufInfo->dbi_SafeMessage.mn_ReplyPort = this->hidden->swap_port;
+        page->sb_DBufInfo->dbi_DispMessage.mn_ReplyPort = this->hidden->swap_port;
+    }
+    // Probe the swap before advertising SDL_DOUBLEBUF to the application.
+    if ( this->hidden->SB[0]->sb_BitMap == this->hidden->SB[1]->sb_BitMap || !swap_pages( this ) )
+    {
+        release_pages( this );
+        return 0;
+    }
+    // Intuition updates the screen RastPort even if the window keeps the original bitmap.
+    SDL_RastPort = &SDL_Display->RastPort;
+    this->hidden->dbuffer = 1;
+    screen->hwdata->bmap = this->hidden->bmap;
+    if ( CGX_LockHWSurface( this, screen ) < 0 )
+    {
+        screen->hwdata->bmap = NULL;
+        release_pages( this );
+        return 0;
+    }
+    CGX_UnlockHWSurface( this, screen );
+    this->UpdateRects = CGX_NormalUpdate;
+    return 1;
+}
+
+// Allocate storage for the active display surface.
+int CGX_SetupImage( _THIS, SDL_Surface *screen )
+{
 	ULONG pitch;
 	unsigned int format = BMF_MINPLANES | BMF_DISPLAYABLE;
 	struct BitMap *friendbmap = SDL_RastPort->BitMap;
@@ -173,7 +267,16 @@ int CGX_SetupImage(_THIS, SDL_Surface *screen) {
 		screen->hwdata->mask = NULL;
 		screen->hwdata->videodata = this;
 
-		//if ((!screen->flags&SDL_FULLSCREEN))
+        if ( (screen->flags & SDL_DOUBLEBUF) && !this->hidden->dbscrollscreen )
+        {
+            if ( setup_pages( this, screen ) )
+            {
+                return 0;
+            }
+            screen->flags &= ~SDL_DOUBLEBUF;
+            friendbmap = SDL_RastPort->BitMap;
+        }
+
 		{
 			if ( AvailMem(MEMF_LARGEST) < (screen->w * screen->h * (this->hidden->depth / 8) + 500000)) {
 				D(bug("Too little RAM for other bitmap \n"));
@@ -248,9 +351,22 @@ int CGX_SetupImage(_THIS, SDL_Surface *screen) {
 	return (0);
 }
 
-void CGX_DestroyImage(_THIS, SDL_Surface *screen) {
-	if ( this->hidden->bmap )FreeBitMap(this->hidden->bmap);
-	this->hidden->bmap = 0;
+// Release bitmap locks before returning screen buffers or ordinary storage.
+void CGX_DestroyImage( _THIS, SDL_Surface *screen )
+{
+    if ( screen && screen->hwdata && screen->hwdata->lock )
+    {
+        CGX_UnlockHWSurface( this, screen );
+    }
+    if ( this->hidden->dbuffer == 1 )
+    {
+        release_pages( this );
+    }
+    else if ( this->hidden->bmap )
+    {
+        FreeBitMap( this->hidden->bmap );
+        this->hidden->bmap = NULL;
+    }
 	if ( SDL_Ximage) {
 		FreeVec( SDL_Ximage );
 		SDL_Ximage = NULL;
@@ -260,7 +376,6 @@ void CGX_DestroyImage(_THIS, SDL_Surface *screen) {
 		screen->pixels = NULL;
 		if ( screen->hwdata ) {
 			free(screen->hwdata);
-			if ( this->hidden->bmap )FreeBitMap(this->hidden->bmap);
 			screen->hwdata = NULL;
 		}
 	}
@@ -285,6 +400,10 @@ int CGX_ResizeImage(_THIS, SDL_Surface *screen, Uint32 flags) {
 	if ( flags & SDL_OPENGL ) {  /* No image when using GL */
 		retval = 0;
 	} else {
+        if ( !this->hidden->dbscrollscreen )
+        {
+            screen->flags = (screen->flags & ~SDL_DOUBLEBUF) | (flags & SDL_DOUBLEBUF);
+        }
 		retval = CGX_SetupImage(this, screen);
 		/* We support asynchronous blitting on the display */
 		if ( flags & SDL_ASYNCBLIT ) {
@@ -317,7 +436,20 @@ int CGX_AllocHWSurface(_THIS, SDL_Surface *surface) {
 	surface->hwdata->videodata = this;
 	surface->hwdata->allocated = 0;
 
-	if ( surface->hwdata->bmap = AllocBitMap(surface->w, surface->h, this->hidden->depth, BMF_MINPLANES, SDL_Display->RastPort.BitMap)) {
+    // Match the backing bitmap. RGB16PC displays use CPU-order RGB565 for SDL locks.
+    struct BitMap *backing = this->hidden->bmap;
+    struct BitMap *friend_bitmap = backing ? backing : SDL_Display->RastPort.BitMap;
+    struct BitMap *bitmap = AllocBitMap( surface->w, surface->h, this->hidden->depth,
+                                        BMF_MINPLANES, friend_bitmap );
+    if ( bitmap && backing && GetCyberMapAttr( bitmap, CYBRMATTR_PIXFMT ) !=
+                              GetCyberMapAttr( backing, CYBRMATTR_PIXFMT ) )
+    {
+        FreeBitMap( bitmap );
+        bitmap = NULL;
+    }
+    surface->hwdata->bmap = bitmap;
+    if ( bitmap )
+    {
 
 		surface->hwdata->allocated = 1;
 		surface->flags |= SDL_HWSURFACE;
@@ -396,86 +528,36 @@ void CGX_UnlockHWSurface(_THIS, SDL_Surface *surface) {
 	}
 }
 
-int CGX_FlipHWSurface(_THIS, SDL_Surface *surface) {
-
-	/*if (skipframe)
-	{
-		if (toggle < skipframe){toggle++;return 0;}
-		toggle =0;
-	}*/
-	static int current = 0;
-	int mustlock = 0;
-	ULONG pitch;
-
-	//surface->hwdata->bmap=SDL_RastPort->BitMap=this->hidden->SB[current]->sb_BitMap;
-
-	/* */
-	if ( surface->hwdata->lock ) {
-		UnLockBitMap(surface->hwdata->lock);
-		mustlock = 1;
-	}
-	if ((surface->hwdata->lock = LockBitMapTags(SDL_RastPort->BitMap,
-												LBMI_BASEADDRESS, (ULONG) & surface->pixels,
-												LBMI_BYTESPERROW, (ULONG) & pitch, TAG_DONE))) {
-		if ( !mustlock ) {
-			UnLockBitMap(surface->hwdata->lock);
-			surface->hwdata->lock = NULL;
-		}
-	}
-
-	if ( this->hidden->dbuffer ) // currently deactivate
-	{
-		int ret;
-		//SDL_UpdateRect(surface, 0, 0, 0, 0);
-		//surface->hwdata->bmap=SDL_RastPort->BitMap=this->hidden->SB[current]->sb_BitMap;
-		//current^=1;
-		if ( this->hidden->dbscrollscreen == 1 ) {
-			struct BitMap *bm;
-
-//		this->hidden->dbpos ^= this->hidden->dbheight; /* swap positions */
-			if ( this->hidden->dbpos )
-				this->hidden->dbpos = 0;
-			else this->hidden->dbpos = 1;
-
-			bm = &this->hidden->dbitmap;
-			if ( this->hidden->dbpos ) /* if lower portion is shown, use regular screen buffer */
-				bm = SDL_Display->RastPort.BitMap;
-
-			surface->hwdata->bmap = bm;//SDL_RastPort->BitMap=bm;
-
-//		ScreenPosition( SDL_Display, SPOS_ABSOLUTE, 0, this->hidden->dbpos, 0, 0 );
-//		WaitBOVP(&SDL_Display->ViewPort);
-			SDL_Display->ViewPort.RasInfo->RyOffset = (this->hidden->dbpos) ? this->hidden->dbheight : 0;
-			ScrollVPort(&SDL_Display->ViewPort);
-
-//		printf("SCROLLING %d (%d)\n",this->hidden->dbpos,SDL_Display->Height);
-		} else /* dbscrollscreen */
-		{
-			if ( !SafeChange ) {
-				Wait(disp_sigbit);
-				//Non faccio nulla, vuoto solo la porta
-				while ( GetMsg(dispport) != NULL );
-				SafeChange = TRUE;
-			}
-
-			ret = ChangeScreenBuffer(SDL_Display, this->hidden->SB[current ^ 1]);
-
-			{
-				surface->hwdata->bmap = SDL_RastPort->BitMap = this->hidden->SB[current]->sb_BitMap;
-				SafeChange = FALSE;
-				SafeDisp = FALSE;
-				current ^= 1;
-			}
-
-			if ( !SafeDisp ) {
-				Wait(safe_sigbit);
-				while ( GetMsg(safeport) != NULL );
-				SafeDisp = TRUE;
-			}
-			//SDL_Delay(1);
-		} /* dbscrollscreen */
-	}
-	return (0);
+// Exchange the visible and writable pages without a full-frame blit.
+int CGX_FlipHWSurface( _THIS, SDL_Surface *surface )
+{
+    if ( !surface || !surface->hwdata || surface->locked || surface->hwdata->lock )
+    {
+        SDL_SetError( "Unlock the display before flipping" );
+        return -1;
+    }
+    if ( this->hidden->dbuffer == 1 )
+    {
+        if ( !swap_pages( this ) )
+        {
+            SDL_SetError( "Intuition refused the screen buffer exchange" );
+            return -1;
+        }
+        surface->hwdata->bmap = this->hidden->bmap;
+        // The next SDL_LockSurface obtains the new page address and pitch.
+        surface->pixels = NULL;
+        return 0;
+    }
+    if ( this->hidden->dbscrollscreen )
+    {
+        this->hidden->dbpos ^= 1;
+        surface->hwdata->bmap = this->hidden->dbpos ? SDL_Display->RastPort.BitMap : &this->hidden->dbitmap;
+        SDL_Display->ViewPort.RasInfo->RyOffset = this->hidden->dbpos ? this->hidden->dbheight : 0;
+        ScrollVPort( &SDL_Display->ViewPort );
+        return 0;
+    }
+    SDL_SetError( "No double-buffered display" );
+    return -1;
 }
 
 /* Byte-swap the pixels in the display image */
@@ -692,7 +774,7 @@ static void CGX_NormalUpdate( _THIS, int numrects, SDL_Rect *rects )
 					continue;
 				}
 				BltBitMapRastPort(this->hidden->bmap, rects[i].x, rects[i].y,
-								  SDL_Window->RPort, rects[i].x, rects[i].y,
+								  SDL_RastPort, rects[i].x, rects[i].y,
 								  rects[i].w, rects[i].h, 0xc0);
 			}
 			this->screen->hwdata->lock = LockBitMapTags(this->hidden->bmap, LBMI_BASEADDRESS, (ULONG) & this->screen->pixels,
@@ -705,7 +787,7 @@ static void CGX_NormalUpdate( _THIS, int numrects, SDL_Rect *rects )
 			}
 			if ( this->hidden->bmap )
 				BltBitMapRastPort(this->hidden->bmap, rects[i].x, rects[i].y,
-								  SDL_Window->RPort, rects[i].x, rects[i].y,
+								  SDL_RastPort, rects[i].x, rects[i].y,
 								  rects[i].w, rects[i].h, 0xc0);
 		}
 

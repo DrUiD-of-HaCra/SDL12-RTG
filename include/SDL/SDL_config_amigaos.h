@@ -112,19 +112,12 @@ typedef unsigned long long  uint64_t;
 
 #define HAVE_STRLCAT 1
 #define HAVE_STRDUP 1
-#define HAVE__STRUPR 1
-#define HAVE__STRLWR 1
 #define HAVE_INDEX 1
 #define HAVE_STRCHR 1
 #define HAVE_STRRCHR 1
 #define HAVE_STRSTR 1
 #define HAVE_ITOA 1
-#define HAVE__LTOA 1
-#define HAVE__UITOA 1
-#define HAVE__ULTOA 1
 #define HAVE_STRTOL 1
-#define HAVE__I64TOA 1
-#define HAVE__UI64TOA 1
 #define HAVE_STRTOLL 1
 #define HAVE_STRTOD 1
 #define HAVE_ATOI 1

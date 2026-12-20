@@ -4,6 +4,8 @@ Each C file builds into a standalone AmigaShell program for a 68020 with FPU and
 
 | Program | What to try |
 |---|---|
+| [hw-sprites](hw-sprites.c) | Watch a wave of 32 robots in a window. Use `--full` for a single-buffered hardware screen or `--double` to request two fullscreen pages. |
+| [yuv-play](yuv-play.c) | Watch moving colour bars for 100 frames or supply a raw I420 file. SDL doubles the frame size for display. |
 | [update-tiles](update-tiles.c) | Watch a diagonal band move across a checkerboard for four seconds. The program sends the changed cells to SDL_UpdateRects once per frame. |
 | [blit-modes](blit-modes.c) | Compare three gold discs on an indexed checkerboard. The left disc uses a colour key, the middle adds surface alpha 128, and the right fades from transparent to opaque using per-pixel alpha. The window closes after four seconds. |
 | [audio-tone](audio-tone.c) | Play a quiet 440 Hz square wave for one second. |
@@ -36,6 +38,7 @@ In the project WinUAE profile, launch the static examples from AmigaShell.
 ```text
 Stack 1048576
 CD Projects:SDL12-RTG/build/examples/static
+yuv-play
 update-tiles
 blit-modes
 cursor-warp
@@ -47,6 +50,26 @@ audio-wav Work:Sounds/sample.wav
 ```
 
 The shared executables are in `Projects:SDL12-RTG/build/examples/shared`. They require the matching `build/shared-68020/SDL12RTG.library` in the Amiga's `LIBS:`. The static `module-info` example also needs this file because it opens the module explicitly.
+
+## Hardware sprites and page flipping
+
+Run the following commands in AmigaShell from either example directory.
+
+```text
+hw-sprites
+hw-sprites --full
+hw-sprites --double
+```
+
+The 320x256 example builds an opaque tile in the display format and redraws the entire scene each frame. It stops after 200 frames or on Escape. The Shell prints the actual hardware flags for the screen and tile, the acceleration bit after the first blit, and the double-buffer flag. A fallback can still render the scene.
+
+For page flipping request SDL_FULLSCREEN | SDL_HWSURFACE | SDL_DOUBLEBUF. Check the returned flags before assuming that two pages are available. An exact native LUT8 or BGRA32 screen is required. Write CPU pixels only between SDL_LockSurface and SDL_UnlockSurface. Obtain the pointer and pitch again after locking each frame. Unlock before SDL_Flip and check its return value. The next writable page can contain pixels from two frames ago.
+
+A successful page flip removes SDL's final full-screen bitmap copy. Copying an application's own framebuffer into SDL still costs time. Compare both paths for the intended resolution and driver using [the presentation test](../tests/surface-bench.md).
+
+## Playing raw YUV
+
+Run `yuv-play` without arguments for the built-in pattern or pass a file with `yuv-play Work:Video/clip.yuv`. The player expects headerless 160x120 I420 at 25 frames per second. Each frame contains 19,200 Y bytes followed by 4,800 U bytes and 4,800 V bytes. The example uses SDL_IYUV_OVERLAY and copies each row with the pitch SDL supplies. The output window is 320x240 at 32 bpp. Playback ends at EOF, on Escape or when the window closes. A partial frame reports an error.
 
 ## Measuring blits
 

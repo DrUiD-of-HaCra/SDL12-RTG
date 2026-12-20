@@ -153,6 +153,8 @@ struct SDL_PrivateVideoData {
 	int icon_left, icon_top;
 	struct Library *picasso96;
 	ULONG native_rgb_format;
+    struct MsgPort *swap_port;
+    int front_page;
 };
 
 /* Old variable names */

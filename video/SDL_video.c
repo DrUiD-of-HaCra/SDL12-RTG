@@ -495,7 +495,10 @@ SDL_Surface *SDL_SetVideoMode(int width, int height, int bpp, Uint32 flags) {
 	SDL_GrabMode saved_grab;
 #ifdef __AMIGA__
 #ifndef APOLLO_BLIT
-	flags &= ~SDL_DOUBLEBUF;
+    if ( !(flags & SDL_FULLSCREEN) || (flags & SDL_OPENGL) || getenv( "SDL_SWSURFACE" ) )
+    {
+        flags &= ~SDL_DOUBLEBUF;
+    }
 #endif
 	if (getenv("SDL_HWSURFACE"))flags |= SDL_HWSURFACE ;
 	if (getenv("SDL_SWSURFACE"))flags &= ~SDL_HWSURFACE ;
@@ -531,6 +534,12 @@ SDL_Surface *SDL_SetVideoMode(int width, int height, int bpp, Uint32 flags) {
 		return (NULL);
 	}
 
+#ifdef SDL_CLASSIC_RTG
+    if ( width != video_w || height != video_h || bpp != video_bpp )
+    {
+        flags &= ~SDL_DOUBLEBUF;
+    }
+#endif
 	/* Check the requested flags */
 	/* There's no palette in > 8 bits-per-pixel mode */
 	if ( video_bpp > 8 ) {
@@ -583,6 +592,13 @@ SDL_Surface *SDL_SetVideoMode(int width, int height, int bpp, Uint32 flags) {
 	SDL_VideoSurface = NULL;    /* In case it's freed by driver */
 	mode = video->SetVideoMode(this, prev_mode, video_w, video_h, video_bpp, flags);
 
+#ifdef SDL_CLASSIC_RTG
+    // Keep an ordinary hardware surface when the driver declines page flipping.
+    if ( mode && !(mode->flags & SDL_DOUBLEBUF) )
+    {
+        flags &= ~SDL_DOUBLEBUF;
+    }
+#endif
 	if ( mode ) { /* Prevent resize events from mode change */
 		/* But not on OS/2 */
 #ifndef __OS2__

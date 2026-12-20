@@ -160,36 +160,6 @@ static void DestroyScreen(_THIS) {
 				free(SDL_RastPort);
 			SDL_RastPort = NULL;
 		}
-		if ( this->hidden->dbuffer == 1 ) {
-			extern struct MsgPort *safeport, *dispport;
-
-			this->hidden->dbuffer = 0;
-
-			if ( safeport ) {
-				while ( GetMsg(safeport) != NULL );
-				DeleteMsgPort(safeport);
-			}
-			if ( dispport ) {
-				while ( GetMsg(dispport) != NULL );
-				DeleteMsgPort(dispport);
-			}
-
-			this->hidden->SB[0]->sb_DBufInfo->dbi_SafeMessage.mn_ReplyPort = this->hidden->SB[0]->sb_DBufInfo->dbi_DispMessage.mn_ReplyPort = NULL;
-			this->hidden->SB[1]->sb_DBufInfo->dbi_SafeMessage.mn_ReplyPort = this->hidden->SB[1]->sb_DBufInfo->dbi_DispMessage.mn_ReplyPort = NULL;
-
-			if ( this->hidden->SB[1] )
-				FreeScreenBuffer(SDL_Display, this->hidden->SB[1]);
-			if ( this->hidden->SB[0] )
-				FreeScreenBuffer(SDL_Display, this->hidden->SB[0]);
-
-
-			this->hidden->SB[0] = this->hidden->SB[1] = NULL;
-
-			if ( SDL_RastPort && SDL_RastPort != &SDL_Display->RastPort )
-				free(SDL_RastPort);
-
-			SDL_RastPort = NULL;
-		}
 		CloseScreen(GFX_Display);
 		currently_fullscreen = 0;
 	} else if ( GFX_Display)
@@ -495,6 +465,42 @@ static Uint32 first_cgx_mode( int width, int height, int depth, UWORD format )
     return id;
 }
 
+// Report the active board's total VRAM in KiB. Zero means unknown.
+static void update_rtg_info( _THIS )
+{
+    struct BitMap *bitmap = SDL_Display->RastPort.BitMap;
+    // Hardware blits target the SDL bitmap, which can differ from the display.
+    struct BitMap *backing = this->hidden->bmap ? this->hidden->bmap : bitmap;
+    ULONG format = GetCyberMapAttr( backing, CYBRMATTR_PIXFMT );
+    int rtg = GetCyberMapAttr( bitmap, CYBRMATTR_ISCYBERGFX ) != 0;
+    this->info.hw_available = rtg;
+    this->info.blit_hw = rtg && format != PIXFMT_RGB16PC && format != PIXFMT_BGR16PC;
+    this->info.blit_sw = 0;
+    this->info.blit_fill = rtg;
+    this->info.video_mem = 0;
+
+    if ( !this->hidden->picasso96 || this->hidden->picasso96->lib_NegSize < 0xba ||
+         !p96GetBitMapAttr( bitmap, P96BMA_ISP96 ) )
+    {
+        return;
+    }
+    ULONG id = GetVPModeID( &SDL_Display->ViewPort );
+    if ( id == INVALID_ID || !p96GetModeIDAttr( id, P96IDA_ISP96 ) )
+    {
+        return;
+    }
+    ULONG board = p96GetModeIDAttr( id, P96IDA_BOARDNUMBER );
+    ULONG count = 0;
+    struct TagItem boards[] = { { P96RD_NumberOfBoards, (ULONG)&count }, { TAG_DONE, 0 } };
+    ULONG bytes = 0;
+    struct TagItem size[] = { { P96BD_TotalMemory, (ULONG)&bytes }, { TAG_DONE, 0 } };
+    if ( p96GetRTGDataTagList( boards ) >= 0 && board < count &&
+         p96GetBoardDataTagList( board, size ) >= 0 )
+    {
+        this->info.video_mem = bytes / 1024;
+    }
+}
+
 static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
 	int i;
 	char *test;
@@ -690,15 +696,9 @@ static int CGX_VideoInit(_THIS, SDL_PixelFormat *vformat) {
 
 	/* Fill in some window manager capabilities */
 	this->info.wm_available = 1;
-	this->info.hw_available = 1;
-	this->info.blit_hw = 1;
-	this->info.blit_hw_CC = 0;
-	this->info.blit_sw = 1;
-	this->info.blit_fill = 1;
-	this->info.video_mem = 8000; // Not always true but almost any Amiga card has this memory!
-
 	this->hidden->same_format = 0;
     this->hidden->picasso96 = OpenLibrary( "Picasso96API.library", 2 );
+    update_rtg_info( this );
 	SDL_RastPort = &SDL_Display->RastPort;
 	/* We're done! */
 	D(bug("End of CGX_VideoInit\n"));
@@ -791,14 +791,14 @@ static void CGX_SetSizeHints(_THIS, int w, int h, Uint32 flags) {
 }
 
 // Use identical window attributes before and after iconification.
-static struct Window *open_workbench_window( _THIS, int left, int top, int w, int h, Uint32 flags )
+static struct Window *open_workbench_window( struct Screen *display, int left, int top, int w, int h, Uint32 flags )
 {
     return OpenWindowTags( NULL, WA_Left, left, WA_Top, top, WA_InnerWidth, w, WA_InnerHeight, h,
 										WA_Flags, WFLG_REPORTMOUSE | WFLG_ACTIVATE | WFLG_RMBTRAP | ((flags & SDL_NOFRAME) ? 0 : (WFLG_DEPTHGADGET | WFLG_CLOSEGADGET | WFLG_DRAGBAR | ((flags & SDL_RESIZABLE) ? WFLG_SIZEGADGET | WFLG_SIZEBBOTTOM : 0))),
 										WA_IDCMP,
                             IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS |
                                 IDCMP_NEWSIZE | IDCMP_MOUSEMOVE | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
-										WA_PubScreen, (ULONG)SDL_Display,
+										WA_PubScreen, (ULONG)display,
 										WA_GimmeZeroZero, TRUE,
 										((flags&SDL_RESIZABLE)&&!(flags&SDL_NOFRAME)&&
                               window_zoom_box.Width>0)
@@ -806,6 +806,40 @@ static struct Window *open_workbench_window( _THIS, int left, int top, int w, in
                                 : TAG_IGNORE,
                             (ULONG)&window_zoom_box,
 										TAG_DONE);
+}
+
+// Open a centred client on a private screen, covering unused margins.
+static struct Window *open_fullscreen_window( struct Screen *display, int w, int h,
+                                              struct Window **background )
+{
+    int left = (display->Width-w) / 2;
+    int top = (display->Height-h) / 2;
+    if ( w > display->Width || h > display->Height )
+    {
+        return NULL;
+    }
+    if ( left || top )
+    {
+        *background = OpenWindowTags( NULL, WA_Left, 0, WA_Top, 0,
+            WA_Flags, WFLG_SIMPLE_REFRESH | WFLG_RMBTRAP | WFLG_BORDERLESS | WFLG_BACKDROP,
+            WA_IDCMP, 0, WA_CustomScreen, (ULONG)display, TAG_DONE );
+        if ( *background )
+        {
+            SetAPen( (*background)->RPort, 1 );
+            RectFill( (*background)->RPort, 0, 0, (*background)->Width - 1, (*background)->Height - 1 );
+        }
+    }
+    struct Window *window = OpenWindowTags( NULL, WA_Left, left, WA_Top, top, WA_Width, w, WA_Height, h,
+        WA_Flags, WFLG_ACTIVATE | WFLG_RMBTRAP | WFLG_BORDERLESS | WFLG_REPORTMOUSE,
+        WA_IDCMP, IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE |
+                  IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
+        WA_CustomScreen, (ULONG)display, TAG_DONE );
+    if ( !window && *background )
+    {
+        CloseWindow( *background );
+        *background = NULL;
+    }
+    return window;
 }
 
 // Detach the native window while retaining the SDL screen and its pixel storage.
@@ -830,7 +864,7 @@ void CGX_SuspendWindow( _THIS )
 int CGX_ResumeWindow( _THIS )
 {
     SDL_AmigaLockWindow( );
-    SDL_Window = open_workbench_window( this, this->hidden->icon_left, this->hidden->icon_top,
+    SDL_Window = open_workbench_window( SDL_Display, this->hidden->icon_left, this->hidden->icon_top,
                                        current_w, current_h, this->screen->flags );
     if ( SDL_Window )
     {
@@ -969,6 +1003,7 @@ int CGX_CreateWindow( _THIS, SDL_Surface *screen, int w, int h, int bpp, Uint32 
 
 	}
 
+    screen->flags &= ~SDL_HWPALETTE;
 	/* Create the appropriate colormap */
 /*
 	if ( SDL_XColorMap != SDL_DisplayColormap ) {
@@ -1017,36 +1052,9 @@ int CGX_CreateWindow( _THIS, SDL_Surface *screen, int w, int h, int bpp, Uint32 
 
 		if ( flags & SDL_FULLSCREEN ) {
 
-			//SetAPen(&sc->RastPort,1); // rest of display should be black
-			//RectFill(&sc->RastPort,0,0,w-1,h-1);
-			if ( left != 0 || top != 0 ) {
-				SDL_Window_Background = OpenWindowTags(NULL, WA_Left, 0, WA_Top, 0,
-													   WA_Flags, WFLG_SIMPLE_REFRESH | WFLG_ACTIVATE | WFLG_RMBTRAP | WFLG_BORDERLESS | WFLG_BACKDROP
-						/*|WFLG_REPORTMOUSE */,
-													   WA_IDCMP, 0,
-						//WA_Title,"SDL Backgroundwindow",
-													   WA_CustomScreen, (ULONG)SDL_Display,
-													   TAG_DONE);
-			}
-			if ( SDL_Window_Background) {
-				SetAPen(SDL_Window_Background->RPort, 1); // rest of display should be black
-				RectFill(SDL_Window_Background->RPort, 0, 0, SDL_Window_Background->Width - 1, SDL_Window_Background->Height);
-			}
-			SDL_Window = OpenWindowTags(NULL, WA_Left, left, WA_Top, top, WA_Width, w, WA_Height, h,
-										WA_Flags, WFLG_ACTIVATE | WFLG_RMBTRAP | WFLG_BORDERLESS | WFLG_REPORTMOUSE,
-										WA_IDCMP,
-                            IDCMP_REFRESHWINDOW | IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE |
-                                IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
-										WA_CustomScreen, (ULONG)SDL_Display,
-										TAG_DONE);
-			if ( SDL_Window) {
-
-
-				//ChangeWindowBox(SDL_Window,left,top,w,h);
-			}
-			D(bug("Opening backdrop window %ldx%ld on display %lx!\n", w, h, SDL_Display));
+            SDL_Window = open_fullscreen_window( SDL_Display, w, h, &SDL_Window_Background );
 		} else {
-			SDL_Window = open_workbench_window( this, left, top, w, h, flags );
+			SDL_Window = open_workbench_window( SDL_Display, left, top, w, h, flags );
 
 			D(bug("Opening WB window of size: %ldx%ld!\n", w, h));
 		}
@@ -1082,20 +1090,17 @@ int CGX_CreateWindow( _THIS, SDL_Surface *screen, int w, int h, int bpp, Uint32 
 	{
 		long val = this->hidden->BytesPerPixel;
 	}
-	if ( screen->flags & SDL_DOUBLEBUF ) {
-		if ( SDL_RastPort = malloc(sizeof(struct RastPort))) {
-			InitRastPort(SDL_RastPort);
-			if ( this->hidden->dbscrollscreen == 1 ) /* use scrolling screen for double buffer */
-			{
-//				SDL_RastPort->BitMap=SDL_Display->RastPort.BitMap;
-				SDL_RastPort->BitMap = &this->hidden->dbitmap;
-			} else
-				SDL_RastPort->BitMap = this->hidden->SB[1]->sb_BitMap;
-
-		} else
-			return -1;
-	} else
-		SDL_RastPort = SDL_Window->RPort;
+    SDL_RastPort = SDL_Window->RPort;
+    if ( this->hidden->dbscrollscreen )
+    {
+        SDL_RastPort = malloc( sizeof( *SDL_RastPort ) );
+        if ( !SDL_RastPort )
+        {
+            return -1;
+        }
+        InitRastPort( SDL_RastPort );
+        SDL_RastPort->BitMap = &this->hidden->dbitmap;
+    }
 
 
 	if ( !SDL_windowid) {
@@ -1205,7 +1210,11 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
             needcreate = 1;
 
 // Check if we need to close an already existing videomode...
-	if ( current && current->flags & SDL_FULLSCREEN && !(flags & SDL_FULLSCREEN)) {
+    // A native pair belongs to its private screen, even for a same-size reset.
+    if ( current && (current->flags & SDL_FULLSCREEN) &&
+         (!(flags & SDL_FULLSCREEN) || this->hidden->dbuffer == 1 || (flags & SDL_DOUBLEBUF) ||
+          current->w != width || current->h != height || this->hidden->depth != bpp) )
+    {
 		unsigned long i;
 		D(bug("Destroying image, window & screen!\n"));
 
@@ -1214,14 +1223,25 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 		DestroyScreen(this);
 		GFX_Display = SDL_Display = LockPubScreen(NULL);
 
-		bpp = this->hidden->depth = GetCyberMapAttr(SDL_Display->RastPort.BitMap, CYBRMATTR_DEPTH);
+        if ( !SDL_Display )
+        {
+            SDL_SetError( "Unable to lock the public screen" );
+            current = NULL;
+            goto done;
+        }
+        this->hidden->depth = GetCyberMapAttr( SDL_Display->RastPort.BitMap, CYBRMATTR_DEPTH );
+        if ( !(flags & SDL_FULLSCREEN) )
+        {
+            bpp = this->hidden->depth;
+        }
 		for ( i = 0; i < this->hidden->nvisuals; i++ ) {
 			if ( this->hidden->visuals[i].depth == bpp ) /* era .depth */
 				break;
 		}
 		if ( i == this->hidden->nvisuals ) {
-			SDL_SetError("No matching visual for requested depth");
-			return NULL;    /* should never happen */
+			SDL_SetError( "No matching visual for requested depth" );
+            current = NULL;
+            goto done;
 		}
 		SDL_Visual = this->hidden->visuals[i].visual;
 
@@ -1246,19 +1266,9 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 		/* Clear fullscreen flag if not supported */
 		if ( SDL_windowid) {
 			flags &= ~SDL_FULLSCREEN;
-		} else if ( current && current->flags & SDL_FULLSCREEN ) {
-			if ( current->w != width ||
-				 current->h != height ||
-				 (this->hidden && this->hidden->depth != bpp)) {
-				D(bug("Deleting previous window...\n"));
-				CGX_DestroyImage(this, current);
-				CGX_DestroyWindow(this, current);
-				DestroyScreen(this);
-				goto buildnewscreen;
-			}
-		} else
-			buildnewscreen:
-			{
+        }
+        else if ( !current || !(current->flags & SDL_FULLSCREEN) )
+        {
 				Uint32 okid = INVALID_ID;
 				/*if ((flags & SDL_OPENGL) && (bpp == 24))
 				{
@@ -1356,8 +1366,8 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 
 					D(bug("Screen opened.\n"));
 
-					if ( flags & SDL_DOUBLEBUF ) {
-						if ( this->hidden->dbscrollscreen ) {
+                    if ( (flags & SDL_DOUBLEBUF) && this->hidden->dbscrollscreen )
+                    {
 							D(bug("Initialize double buffered scrolling screen\n"));
 							/* copy bitmap */
 							memcpy(&this->hidden->dbitmap, GFX_Display->RastPort.BitMap, sizeof(struct BitMap));
@@ -1365,58 +1375,8 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 							/* move secondary bitmap further down */
 							this->hidden->dbitmap.Planes[0] += this->hidden->dbitmap.BytesPerRow * this->hidden->dbheight;
 							this->hidden->dbuffer = 2;
-							current->flags |= SDL_DOUBLEBUF;
-						} else /* if( this->hidden->dbscrollscreen ) */
-						{
-							int ok = 0;
-							D(bug("Start of DBuffering allocations...\n"));
-
-							if ( this->hidden->SB[0] = AllocScreenBuffer(SDL_Display, NULL, SB_SCREEN_BITMAP)) {
-
-								if ( this->hidden->SB[1] = AllocScreenBuffer(SDL_Display, NULL, 0L)) {
-									extern struct MsgPort *safeport, *dispport;
-
-									safeport = CreateMsgPort();
-									dispport = CreateMsgPort();
-
-									if ( !safeport || !dispport ) {
-										if ( safeport ) {
-											DeleteMsgPort(safeport);
-											safeport = NULL;
-										}
-										if ( dispport ) {
-											DeleteMsgPort(dispport);
-											dispport = NULL;
-										}
-										FreeScreenBuffer(SDL_Display, this->hidden->SB[0]);
-										FreeScreenBuffer(SDL_Display, this->hidden->SB[1]);
-									} else {
-										extern ULONG safe_sigbit, disp_sigbit;
-										int i;
-
-										safe_sigbit = 1L << safeport->mp_SigBit;
-										disp_sigbit = 1L << dispport->mp_SigBit;
-
-										for ( i = 0; i < 2; i++ ) {
-											this->hidden->SB[i]->sb_DBufInfo->dbi_SafeMessage.mn_ReplyPort = safeport;
-											this->hidden->SB[i]->sb_DBufInfo->dbi_DispMessage.mn_ReplyPort = dispport;
-										}
-
-										ok = 1;
-										D(bug("Double buffering enabled!\n"));
-										this->hidden->dbuffer = 1;
-										current->flags |= SDL_DOUBLEBUF;
-									}
-								} else {
-									FreeScreenBuffer(SDL_Display, this->hidden->SB[1]);
-									this->hidden->SB[0] = NULL;
-								}
-							}
-
-							if ( !ok )
-								flags &= ~SDL_DOUBLEBUF;
-						} /* if( this->hidden->dbscrollscreen ) */
-					}
+                        current->flags |= SDL_DOUBLEBUF;
+                    }
 				}
 
 				if ( GetCyberMapAttr(SDL_Display->RastPort.BitMap, CYBRMATTR_DEPTH) == bpp )
@@ -1431,8 +1391,9 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 				break;
 
 		if ( i == this->hidden->nvisuals ) {
-			SDL_SetError("No matching visual for requested depth");
-			return NULL;    /* should never happen */
+			SDL_SetError( "No matching visual for requested depth" );
+            current = NULL;
+            goto done;
 		}
 		//SDL_Visual = this->hidden->visuals[i].visual;
 		SDL_Visual = this->hidden->visuals[i].visual; //no changecreen
@@ -1466,6 +1427,7 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 	}
 #endif
 
+    update_rtg_info( this );
     current->flags = (current->flags&~(SDL_RESIZABLE|SDL_NOFRAME)) |
                          (flags&(SDL_RESIZABLE|SDL_NOFRAME));
 
@@ -1479,43 +1441,106 @@ static SDL_Surface *CGX_SetVideoMode(_THIS, SDL_Surface *current,
 	return (current);
 }
 
-static int CGX_ToggleFullScreen(_THIS, int on) {
-	Uint32 event_thread;
+// Replace only the native window. SDL surfaces, palettes and pixel addresses
+// remain valid, and a failed switch leaves the old window usable.
+static int CGX_ToggleFullScreen( _THIS, int on )
+{
+    struct Screen *target = NULL;
+    struct Window *next = NULL;
+    struct Window *background = NULL;
+    SDL_Surface *screen = this->screen;
+    SDL_Lock_EventThread( );
+    SDL_AmigaLockWindow( );
+    if ( !SDL_Window || SDL_windowid || !SDL_Ximage || !screen || screen->locked ||
+         SDL_PublicSurface->locked || this->hidden->depth <= 8 ||
+         (screen->flags & (SDL_HWSURFACE | SDL_DOUBLEBUF | SDL_OPENGL)) )
+    {
+        SDL_SetError( "Fullscreen toggle requires an unlocked software window on true-colour RTG" );
+        goto done;
+    }
+    const ULONG format = GetCyberMapAttr( SDL_Window->RPort->BitMap, CYBRMATTR_PIXFMT );
+    if ( on )
+    {
+        ULONG id = first_cgx_mode( current_w, current_h, this->hidden->depth, format );
+        if ( id != INVALID_ID )
+        {
+            target = OpenScreenTags( NULL, SA_DisplayID, id, SA_Depth, this->hidden->depth,
+                                     SA_Title, "SDL Screen", SA_Quiet, TRUE, SA_ShowTitle, FALSE,
+                                     SA_Behind, TRUE, TAG_DONE );
+        }
+    }
+    else
+    {
+        target = LockPubScreen( NULL );
+    }
+    if ( target && GetCyberMapAttr( target->RastPort.BitMap, CYBRMATTR_ISCYBERGFX ) &&
+         GetCyberMapAttr( target->RastPort.BitMap, CYBRMATTR_PIXFMT ) == format )
+    {
+        if ( on )
+        {
+            next = open_fullscreen_window( target, current_w, current_h, &background );
+        }
+        else
+        {
+            next = open_workbench_window( target, this->hidden->icon_left, this->hidden->icon_top,
+                                          current_w, current_h, screen->flags );
+        }
+    }
+    if ( !next )
+    {
+        if ( target )
+        {
+            if ( on )
+            {
+                CloseScreen( target );
+            }
+            else
+            {
+                UnlockPubScreen( NULL, target );
+            }
+        }
+        SDL_SetError( "Could not open a matching RTG window" );
+        goto done;
+    }
+    if ( on )
+    {
+        this->hidden->icon_left = SDL_Window->LeftEdge;
+        this->hidden->icon_top = SDL_Window->TopEdge;
+    }
+    CGX_DestroyWindow( this, screen );
+    DestroyScreen( this );
+    GFX_Display = SDL_Display = target;
+    SDL_Window = next;
+    SDL_Window_Background = background;
+    SDL_RastPort = next->RPort;
+    _sdl_windowaddr = (ULONG)next;
+    currently_fullscreen = on;
+    screen->flags = (screen->flags & ~SDL_FULLSCREEN) | (on ? SDL_FULLSCREEN : 0);
+    CGX_SetSizeHints( this, current_w, current_h, screen->flags );
+    if ( !on )
+    {
+        CGX_SetCaption( this, this->wm_title, this->wm_icon );
+    }
+    update_rtg_info( this );
+    SDL_Rect area = { 0, 0, current_w, current_h };
+    this->UpdateRects( this, 1, &area );
+    ScreenToFront( target );
+    ActivateWindow( next );
+    if ( this->GrabInput && this->input_grab != SDL_GRAB_OFF )
+    {
+        this->GrabInput( this, this->input_grab );
+    }
 
-	/* Don't switch if we don't own the window */
-	if ( SDL_windowid) {
-		return (0);
-	}
-
-	/* Don't lock if we are the event thread */
-	event_thread = SDL_EventThreadID();
-	if ( event_thread && (SDL_ThreadID() == event_thread)) {
-		event_thread = 0;
-	}
-	if ( event_thread ) {
-		SDL_Lock_EventThread();
-	}
-	if ( on ) {
-		this->screen->flags |= SDL_FULLSCREEN;
-
-		CGX_EnterFullScreen(this);
-		SDL_SetVideoMode(this->screen->w - this->offset_x, this->screen->h - this->offset_y, this->hidden->depth, this->screen->flags);
-		//SDL_FillRect(this->screen, NULL, 0);
-	} else {
-		this->screen->flags &= ~SDL_FULLSCREEN;
-		CGX_LeaveFullScreen(this);
-		SDL_SetVideoMode(this->screen->w, this->screen->h, this->hidden->depth, this->screen->flags);
-
-	}
-
-	CGX_RefreshDisplay(this);
-	if ( event_thread ) {
-		SDL_Unlock_EventThread();
-	}
-
-	SDL_ResetKeyboard();
-
-	return (1);
+done:
+    SDL_AmigaUnlockWindow( );
+    SDL_Unlock_EventThread( );
+    if ( next )
+    {
+        SDL_SetCursor( NULL );
+        SDL_ResetKeyboard( );
+        SDL_PrivateExpose( );
+    }
+    return next != NULL;
 }
 
 static void SetSingleColor(Uint32 fmt, unsigned char r, unsigned char g, unsigned char b, unsigned char *c) {

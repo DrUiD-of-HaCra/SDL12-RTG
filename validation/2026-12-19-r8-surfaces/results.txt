@@ -1,0 +1,93 @@
+SDL12-RTG r8 surface checks, 2026-12-19
+
+WinUAE 68060 + FPU, cpu_speed=max, Zorro III 32 MiB RTG, Picasso96,
+Workbench 3.1, CGX, vsync off. JIT cache 16384 KiB and 0 KiB for
+timings. Regression checks use 16384 KiB. GCC 16, -mcpu=68020 -O2
+-mhard-float -mcrt=nix20. The main timing client links libSDL.a.
+
+See tests/surface-bench.md for commands and workloads. calls.csv
+holds both orders for every request. comparison.csv includes only
+pairs with distinct returned SW and HW surfaces. Forward ran SW then
+HW. Reverse ran HW then SW. Each row represents a pair of totals
+from independent time windows. Small differences can change sign.
+
+window32 means the regular 32-bit Workbench. A request for a 16-bit
+HW window there returned a software shadow. window16 uses a separate
+temporary public screen requested at 800x600x16, CGX format 7. The
+auxiliary client window16.c includes the same benchmark source, runs
+only 16-bit windows and restores the default screen. It was built
+from build/r8/window16.c with the same compiler options. Use it only
+on an isolated test profile since it temporarily changes the default
+public screen. Its two runs use the same arguments as the main client.
+The fullscreen tests start from the regular 32-bit desktop.
+
+Before the fix, the green half of the first opaque tile was rendered
+as RGB(224, 0, 56) at (4,16) and (24,44) on RGB16PC hardware screens
+of size 320x256 and 640x480. Matching the offscreen bitmap to SDL's
+CPU-order backing bitmap corrected the colours. CHECK 1 1 confirms
+that SDL selected the hardware blit after validating both formats.
+
+Full suite with -Shared -WorkerExample
+PASS 1910 regression cases
+PASS: regression log, nine measurements and all pixel checksums validated
+
+Identical static and shared surface checks
+REQUEST 320 256 16 0 0
+ACTUAL 00000000 640 32 12 0000f800 000007e0 0000001f
+CHECK 0 0
+REQUEST 320 256 16 0 1
+ACTUAL 00000000 640 32 12 0000f800 000007e0 0000001f
+CHECK 0 0
+REQUEST 320 256 32 0 0
+ACTUAL 00000000 1280 32 12 0000ff00 00ff0000 ff000000
+CHECK 0 0
+REQUEST 320 256 32 0 1
+ACTUAL 00000001 1280 32 12 0000ff00 00ff0000 ff000000
+CHECK 1 1
+REQUEST 320 256 16 1 0
+ACTUAL 80000000 640 16 7 0000f800 000007e0 0000001f
+CHECK 0 0
+REQUEST 320 256 16 1 1
+ACTUAL 80000001 640 16 7 0000f800 000007e0 0000001f
+CHECK 1 1
+REQUEST 320 256 32 1 0
+ACTUAL 80000000 1280 32 12 0000ff00 00ff0000 ff000000
+CHECK 0 0
+REQUEST 320 256 32 1 1
+ACTUAL 80000001 1280 32 12 0000ff00 00ff0000 ff000000
+CHECK 1 1
+REQUEST 640 480 16 0 0
+ACTUAL 00000000 1280 32 12 0000f800 000007e0 0000001f
+CHECK 0 0
+REQUEST 640 480 16 0 1
+ACTUAL 00000000 1280 32 12 0000f800 000007e0 0000001f
+CHECK 0 0
+REQUEST 640 480 32 0 0
+ACTUAL 00000000 2560 32 12 0000ff00 00ff0000 ff000000
+CHECK 0 0
+REQUEST 640 480 32 0 1
+ACTUAL 00000001 2560 32 12 0000ff00 00ff0000 ff000000
+CHECK 1 1
+REQUEST 640 480 16 1 0
+ACTUAL 80000000 1280 16 7 0000f800 000007e0 0000001f
+CHECK 0 0
+REQUEST 640 480 16 1 1
+ACTUAL 80000001 1280 16 7 0000f800 000007e0 0000001f
+CHECK 1 1
+REQUEST 640 480 32 1 0
+ACTUAL 80000000 2560 32 12 0000ff00 00ff0000 ff000000
+CHECK 0 0
+REQUEST 640 480 32 1 1
+ACTUAL 80000001 2560 32 12 0000ff00 00ff0000 ff000000
+CHECK 1 1
+PASS surface benchmark
+
+SHA-256
+243e56271fe6850431f75d98245009057dacfc76f28ebffe0a521f578975952a  libSDL.a
+a73934ae9666faa0c828d4cb232805b7366efb5894d4f55288fc5f6e5f790903  build/shared-68020/SDL12RTG.library
+0ccf72efa9c56ad7f30d6c1781bf4ff6177eb4a9dad46aa0326ff5c5b63e683d  build/shared-68020/libSDL12RTG.a
+46c7921e671b7891aa34fa23700179bea202b6f674e3f751e0f792049f49136a  tests/bin/surface-bench-static
+9d1cabe94e10d4ec42fb3b34322584b0a39aac083b06558e94fa62a2e10ddd9f  tests/bin/surface-bench-shared
+56ee7d7c483beb34fa84d17c5fb7d95297832fad546cd003c662816494f2e32b  build/r8/window16
+ed40fe8a3fc92b4b00f8fe76812e3f7b9f59053dd66a825789e36855fe9ad9d4  tests/surface-bench.c
+8c4b9fcf83a4ab65019216d05ebbf8372d19900a07b017dc763eaa72b9d756b1  build/r8/window16.c

@@ -348,9 +348,32 @@ static int activate_icon( struct Screen *screen, int x, int y )
     return 0;
 }
 
+// Check the returned pointers and both words of each 64-bit argument.
+static int check_strings( void )
+{
+    char s[70] = "AmIgA-123";
+    return SDL_strupr( s ) == s && !strcmp( s, "AMIGA-123" ) &&
+           SDL_strlwr( s ) == s && !strcmp( s, "amiga-123" ) &&
+           SDL_ltoa( -2147483647L - 1, s, 10 ) == s && !strcmp( s, "-2147483648" ) &&
+           SDL_uitoa( 0xffffffffu, s, 16 ) == s && !strcmp( s, "FFFFFFFF" ) &&
+           SDL_ultoa( 35, s, 36 ) == s && !strcmp( s, "Z" ) &&
+           SDL_lltoa( -9223372036854775807LL - 1, s, 10 ) == s && !strcmp( s, "-9223372036854775808" ) &&
+           SDL_ulltoa( 0x1234567887654321ULL, s, 16 ) == s && !strcmp( s, "1234567887654321" ) &&
+           SDL_ulltoa( ~0ULL, s, 2 ) == s && !strcmp( s, "11111111111111111111111111111111"
+                                                      "11111111111111111111111111111111" ) &&
+           SDL_ultoa( 0, s, 10 ) == s && !strcmp( s, "0" ) &&
+           SDL_ltoa( -1, s, 1 ) == s && !*s && SDL_ulltoa( 37, s, 37 ) == s && !*s;
+}
+
 // Exercise the public ABI from the same binary source in both linkage modes.
 int main( int argc, char **argv )
 {
+    if ( !check_strings( ) )
+    {
+        puts( "FAIL stdinc strings" );
+        return 1;
+    }
+    puts( "PASS stdinc strings" );
     if ( SDL_HasRDTSC( ) || SDL_HasMMX( ) || SDL_HasMMXExt( ) || SDL_HasSSE( ) ||
          SDL_HasSSE2( ) || SDL_HasAltiVec( ) || SDL_Has3DNow( ) || SDL_Has3DNowExt( ) )
     {

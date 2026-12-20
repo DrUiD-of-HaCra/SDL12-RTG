@@ -60,8 +60,21 @@ if ( $Shared )
 {
     $variants += 'shared'
 }
+$probes = [ordered]@{
+    'rtg-modes' = 'RTG modes'
+    'yuv' = 'YUV'
+    'stretch' = 'stretch'
+    'surface-bench' = 'surface benchmark'
+    'page-flip' = 'page flip'
+}
 foreach ( $kind in $variants )
 {
+    foreach ( $name in $probes.Keys )
+    {
+        [IO.File]::WriteAllText( "$PSScriptRoot\results\$name-$kind.log", '' )
+        $probeArgs = if ( $name -eq 'surface-bench' ) { ' --check' } else { '' }
+        $script += "bin/$name-$kind$probeArgs >results/$name-$kind.log`n"
+    }
     [IO.File]::WriteAllText( "$PSScriptRoot\results\rtg-blit-$kind.log", '' )
     $script += "bin/rtg-blit-$kind >results/rtg-blit-$kind.log`n"
     [IO.File]::WriteAllText( "$PSScriptRoot\results\window-updates-$kind.log", '' )
@@ -172,6 +185,15 @@ if ( $Shared )
 }
 foreach ( $kind in $variants )
 {
+    foreach ( $name in $probes.Keys )
+    {
+        $log = [IO.File]::ReadAllText( "$PSScriptRoot\results\$name-$kind.log" )
+        Write-Host $log
+        if ( $log.TrimEnd( ) -notmatch "(?m)^PASS $($probes[$name])\z" -or $log -match '(?m)^FAIL' )
+        {
+            throw "$name checks failed for $kind"
+        }
+    }
     $blit = [IO.File]::ReadAllText( "$PSScriptRoot\results\rtg-blit-$kind.log" )
     Write-Host $blit
     if ( $blit -notmatch '(?m)^PASS RTG blits\s*$' -or $blit -match '(?m)^FAIL' )

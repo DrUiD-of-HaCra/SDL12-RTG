@@ -1,0 +1,122 @@
+SDL12-RTG r8 development checks, 2026-12-19
+
+WinUAE, Amiga SDL FORK TEST, Workbench 3.1, 32-bit RTG, Picasso96/CGX.
+68060 + FPU, cpu_speed=max, JIT cache 16384 KiB, 32 MiB Zorro III RTG
+unless noted. AmigaDev GCC 16, -mcpu=68020 -mhard-float -O2 -mcrt=nix20.
+Static and shared clients use local products. No physical hardware tests.
+
+Run build.ps1 for static and shared, tests/prepare-baseline.ps1,
+tests/build-tests.ps1 -Shared, examples/build.ps1 for both linkages,
+then tests/run-tests.ps1 -Shared -WorkerExample. The mode probe needs
+a 32-bit Workbench and a matching full-screen mode. Readback uses
+ReadPixelArray on the window RPort. Requested c0000001 became 80000001
+(single-buffered hardware surface). No page flip or vsync claim.
+
+Each stretch client checks 248 cases across four pixel sizes. For timing,
+link tests/stretch.c against each static archive and run with --bench.
+See MEASUREMENTS.txt for the order and units in timings.csv. The r7
+comparison used the unpacked release archive. The r7 YUV failure below
+was recorded with the original overlay probe before adding invalid-input
+checks. The comparison client for the shared ABI was built for r7.
+
+Full regression
+PASS 1910 regression cases
+PASS: regression log, nine measurements and all pixel checksums validated
+
+r7 doubled YUY2, expected failure
+FAIL bpp=32 format=32595559 size=32 x=6 y=5 rgb=166,105,94 expected=91,30,19
+
+static with 32 MiB VRAM
+PASS stdinc strings
+PASS classic SDL APIs
+VRAM KiB=32768 hw=1 hwblit=1 swblit=0 fill=1
+PASS toggle bits=8 pitch=320
+PASS toggle bits=16 pitch=640
+PASS toggle bits=32 pitch=1280
+HW request=00000001 actual=00000001 pitch=1280
+PASS offscreen hardware blit
+HW request=c0000001 actual=80000001 pitch=1280
+PASS offscreen hardware blit
+PASS RTG modes
+PASS 20 overlays bpp=32 pitch=252
+PASS 20 overlays bpp=24 pitch=192
+PASS 20 overlays bpp=16 pitch=128
+PASS 20 overlays bpp=8 pitch=64
+PASS YUV
+PASS stretch
+
+static with 16 MiB VRAM
+VRAM KiB=16384 hw=1 hwblit=1 swblit=0 fill=1
+PASS toggle bits=8 pitch=320
+PASS toggle bits=16 pitch=640
+PASS toggle bits=32 pitch=1280
+HW request=00000001 actual=00000001 pitch=1280
+PASS offscreen hardware blit
+HW request=c0000001 actual=80000001 pitch=1280
+PASS offscreen hardware blit
+PASS RTG modes
+
+static yuv-play
+pattern - Displayed 100 frames
+5 raw frames - Displayed 5 frames
+1 byte missing - Incomplete I420 frame
+
+shared with 32 MiB VRAM
+PASS stdinc strings
+PASS classic SDL APIs
+VRAM KiB=32768 hw=1 hwblit=1 swblit=0 fill=1
+PASS toggle bits=8 pitch=320
+PASS toggle bits=16 pitch=640
+PASS toggle bits=32 pitch=1280
+HW request=00000001 actual=00000001 pitch=1280
+PASS offscreen hardware blit
+HW request=c0000001 actual=80000001 pitch=1280
+PASS offscreen hardware blit
+PASS RTG modes
+PASS 20 overlays bpp=32 pitch=252
+PASS 20 overlays bpp=24 pitch=192
+PASS 20 overlays bpp=16 pitch=128
+PASS 20 overlays bpp=8 pitch=64
+PASS YUV
+PASS stretch
+
+shared with 16 MiB VRAM
+VRAM KiB=16384 hw=1 hwblit=1 swblit=0 fill=1
+PASS toggle bits=8 pitch=320
+PASS toggle bits=16 pitch=640
+PASS toggle bits=32 pitch=1280
+HW request=00000001 actual=00000001 pitch=1280
+PASS offscreen hardware blit
+HW request=c0000001 actual=80000001 pitch=1280
+PASS offscreen hardware blit
+PASS RTG modes
+
+shared yuv-play
+pattern - Displayed 100 frames
+5 raw frames - Displayed 5 frames
+1 byte missing - Incomplete I420 frame
+
+r7 shared client with SDL12RTG.library 1.9
+PASS: shared SDL client completed
+
+SHA-256
+2f2694bff507f67cd50ec7f02a7a61525589c58cfd1c2d079be7fb610bc67c5e  libSDL.a
+610abb1ded0a0626b2c1ce5d3132b4f9cc7d563e036cc9fcb0df85b44aa8bdb7  build/shared-68020/SDL12RTG.library
+0ccf72efa9c56ad7f30d6c1781bf4ff6177eb4a9dad46aa0326ff5c5b63e683d  build/shared-68020/libSDL12RTG.a
+a2f38cb9310a9fde975860f490c8f6d031201ff68f265cbadbdee27d46f5bc0c  build/r7rel/unpack/SDL12-RTG/lib/libSDL.a
+5d5b41d31f64a74c32291561b6199c54b6062d9eb9d394b9122c22ff7ef3e4fe  build/r7rel/check/tests/bin/SDLTests-shared
+36bd334ed7cbf1982d11e9e6b12f8dce058f2c605bdb9874faf63d97bb07bf63  build/r8/old
+89e7eed94c5da006437877613f498681f1e7a0f6232ed3182a731383b88a29bf  build/r8/oldyuv
+5e4b43c4ea6b2b50094575cf1058ea2f94c315b78de1be4a65e5d3a345ad7b7d  build/r8/stretch-static
+e73cef4a9bb6210dc2add8ccc2344a6b3e506261183a66cb28554981e0e64e13  tests/bin/classic-api-static
+4fa731d80e87d05985f0c0523ea5e93846df6184727f3fc81ec149c040c5910b  tests/bin/rtg-modes-static
+6048cf3b5990d7b399ae581ab32d5a28c11804b68dc3a719a72d8ca7fd78b614  tests/bin/yuv-static
+5e4b43c4ea6b2b50094575cf1058ea2f94c315b78de1be4a65e5d3a345ad7b7d  tests/bin/stretch-static
+080f6d37ffb215d945334f4efab862f2264a2e13c585dda2866eafa1009907e8  build/examples/static/yuv-play
+4fa731d80e87d05985f0c0523ea5e93846df6184727f3fc81ec149c040c5910b  build/r8/rtg-modes-static
+a492f9be155468d1b21b9831881481bf45ad3dd5f12a83f7e16f6e14b78a10ae  tests/bin/classic-api-shared
+ad71c781410439d86fac6254037972873b9837c31a4eaae863031aa827844eb1  tests/bin/rtg-modes-shared
+d82141c5a3b8d93ed61ae40528b0741092486dd9649db57e75fbd70e8ffed226  tests/bin/yuv-shared
+79cf4cc95e88cae0205a1fd4aaf94b80167290501965e5482df505f3df599b1c  tests/bin/stretch-shared
+2af6721a70ff01cf3835e69e9df9cc4552cda71c25bc71a412c0a9ed17b7c989  build/examples/shared/yuv-play
+ad71c781410439d86fac6254037972873b9837c31a4eaae863031aa827844eb1  build/r8/rtg-modes-shared

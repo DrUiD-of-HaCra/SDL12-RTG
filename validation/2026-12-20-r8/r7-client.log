@@ -1,0 +1,11 @@
+PASS CPU and loader ABI
+PASS pointer and cursor
+PASS IDCMP and Unicode
+PASS gamma RPort
+PASS BGRX masks and 81920 displayed RGB pixels
+AppIcon located 1 at 26,321
+PASS Workbench double click
+PASS Workbench icon and restore
+PASS gamma 16-bit client
+PASS RGB16PC fullscreen flip and partial upload, 81920 pixels
+PASS classic SDL APIs
