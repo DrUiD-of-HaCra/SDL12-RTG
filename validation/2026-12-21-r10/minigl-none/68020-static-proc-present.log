@@ -1,0 +1,9 @@
+mode=present
+cycle=0 chip=2032920 fast=124014624 largest=122876736 vram=27363808 vramLargest=27363808 audio=0
+cycle=1 chip=2031592 fast=123232648 largest=122876736 vram=26851776 vramLargest=26851776 audio=0
+500 flips ms=5 flags=80000001 bpp=32 pitch=1280
+software bpp=16 pitch=640
+cycle=2 chip=2032904 fast=123361896 largest=122876736 vram=27363808 vramLargest=27363808 audio=0
+500 window flips ms=946
+cycle=-1 chip=2032920 fast=124014624 largest=122876736 vram=27363808 vramLargest=27363808 audio=0
+PASS

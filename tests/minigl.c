@@ -118,7 +118,7 @@ static int quality( struct Library *base )
 }
 
 // Draw the near triangle first so the far one tests the Z buffer.
-static void draw( void )
+static void draw( int indexed )
 {
     static const GLfloat identity[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
     static const GLfloat vertices[] = { -.8f,-.8f,-.5f, .4f,-.8f,-.5f, -.2f,.6f,-.5f };
@@ -139,7 +139,15 @@ static void draw( void )
     GL( glEnableClientState )( GL_VERTEX_ARRAY );
     GL( glVertexPointer )( 3, GL_FLOAT, 0, vertices );
     GL( glTexCoordPointer )( 2, GL_FLOAT, 0, uv );
-    GL( glDrawArrays )( GL_TRIANGLES, 0, 3 );
+    if ( indexed )
+    {
+        static const Uint16 indices[] = { 0, 1, 2 };
+        GL( glDrawElements )( GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, indices );
+    }
+    else
+    {
+        GL( glDrawArrays )( GL_TRIANGLES, 0, 3 );
+    }
     GL( glDisableClientState )( GL_VERTEX_ARRAY );
     GL( glDisableClientState )( GL_TEXTURE_COORD_ARRAY );
     GL( glDisable )( GL_TEXTURE_2D );
@@ -206,9 +214,9 @@ static int scene( struct Library *base )
     GL( glTexParameteri )( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
     GL( glTexParameteri )( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
     GL( glTexImage2D )( GL_TEXTURE_2D, 0, GL_RGBA, 512, 512, 0, GL_RGBA, GL_UNSIGNED_BYTE, atlas );
-    draw( );
+    draw( 0 );
     SDL_GL_SwapBuffers( );
-    draw( );
+    draw( 1 );
     int ok = quality( NULL );
     SDL_GL_SwapBuffers( );
     SDL_Delay( 40 );
@@ -224,7 +232,7 @@ static int scene( struct Library *base )
                 printf( "event=%d\n", event.type );
             }
         }
-        draw( );
+        draw( i & 1 );
         Uint32 before = SDL_GetTicks( );
         SDL_GL_SwapBuffers( );
         swaps += SDL_GetTicks( ) - before;
@@ -392,6 +400,103 @@ static int check_input( void )
     return ok;
 }
 
+// Check the clipped tile edges, alpha, untouched background and restored GL transform.
+static int overlay_pixels( struct Library *base )
+{
+    int ok = sample( base, 8, 193, 0, 255, 0 );
+    ok &= sample( base, 84, 150, 0, 255, 0 );
+    ok &= sample( base, 86, 150, 0, 255, 0 );
+    ok &= sample( base, 102, 150, 0, 0, 255 );
+    ok &= sample( base, 60, 170, 0, 0, 255 );
+    ok &= sample( base, 145, 150, 128, 0, 128 );
+    ok &= sample( base, 240, 100, 255, 0, 0 );
+    return ok;
+}
+
+// A full update spans twenty tiles. Adjacent columns must never reuse stale pixels.
+static int bands( struct Library *base, SDL_Surface *s )
+{
+    const Uint32 colors[] = { 0xff0000ff, 0x00ff00ff, 0x0000ffff, 0xffff00ff, 0xff00ffff };
+    for ( int i = 0; i < 5; ++i )
+    {
+        SDL_Rect band = { i * 64, 0, 64, 200 };
+        if ( SDL_FillRect( s, &band, colors[i] ) )
+        {
+            return 0;
+        }
+    }
+    for ( int frame = 0; frame < 2; ++frame )
+    {
+        if ( SDL_Flip( s ) )
+        {
+            return 0;
+        }
+        SDL_GL_SwapBuffers( );
+    }
+    SDL_Delay( 60 );
+    int ok = 1;
+    for ( int i = 0; i < 5; ++i )
+    {
+        // The midpoint covers both RGBA4444 (240) and RGBA8888 (255).
+        Uint32 color = colors[i] & 0xf8f8f800;
+        for ( int j = 0; j < 4; ++j )
+        {
+            ok &= sample( base, 32 + i * 64, 196 - j * 64, color >> 24, (color>>16)&255, (color>>8)&255 );
+        }
+    }
+    return ok;
+}
+
+// Draw the same frame twice so the presentation probe also works on QuarkTex.
+static int overlay( struct Library *base, Uint32 flags )
+{
+    SDL_Surface *s = SDL_SetVideoMode( 320, 200, 16, SDL_OPENGLBLIT | flags );
+    if ( !s || !s->pixels || (s->flags&SDL_OPENGLBLIT) != SDL_OPENGLBLIT ||
+         s->format->BitsPerPixel != 32 || s->pitch < 1280 || bind_gl( ) )
+    {
+        return 0;
+    }
+    printf( "overlay flags=%lx pitch=%u\n", (ULONG)s->flags, s->pitch );
+    if ( !bands( base, s ) )
+    {
+        return 0;
+    }
+    SDL_Rect hole = { 50, 20, 20, 20 };
+    SDL_Rect rects[] = { { -6, -7, 24, 25 }, { 21, 14, 80, 60 }, { 400, 0, 10, 10 }, { 130, 30, 30, 30 } };
+    if ( SDL_FillRect( s, NULL, 0x00ff00ff ) || SDL_FillRect( s, &hole, 0xff000000 ) ||
+         SDL_FillRect( s, &rects[3], 0xff000080 ) )
+    {
+        return 0;
+    }
+    for ( int i = 0; i < 2; ++i )
+    {
+        GL( glClearColor )( 0, 0, 1, 1 );
+        GL( glClear )( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+        GL( glMatrixMode )( GL_MODELVIEW );
+        GL( glLoadIdentity )( );
+        GL( glTranslatef )( .5f, 0, 0 );
+        GL( glColor3f )( 1, 0, 0 );
+        SDL_GL_Lock( );
+        SDL_GL_UpdateRects( 1, rects );
+        SDL_UpdateRects( s, 3, rects + 1 );
+        SDL_GL_Unlock( );
+        GL( glBegin )( GL_TRIANGLES );
+        GL( glVertex2f )( -.2f, -.3f );
+        GL( glVertex2f )( .2f, -.3f );
+        GL( glVertex2f )( 0, .3f );
+        GL( glEnd )( );
+        if ( i && !overlay_pixels( NULL ) )
+        {
+            return 0;
+        }
+        SDL_GL_SwapBuffers( );
+    }
+    SDL_Delay( 60 );
+    GLenum error = GL( glGetError )( );
+    printf( "overlay glError=%x\n", error );
+    return overlay_pixels( base ) && !error;
+}
+
 // Exercise explicit errors, same-process fallback and repeated context changes.
 static int run( struct Library *base, const char *mode, const char *path )
 {
@@ -399,6 +504,22 @@ static int run( struct Library *base, const char *mode, const char *path )
     if ( SDL_Init( SDL_INIT_VIDEO | SDL_INIT_TIMER | (cycles ? SDL_INIT_AUDIO : 0) ) )
     {
         return 0;
+    }
+    if ( !strcmp( mode, "no-blit" ) )
+    {
+        SDL_ClearError( );
+        if ( SDL_SetVideoMode( 320, 200, 16, SDL_OPENGLBLIT ) || !*SDL_GetError( ) )
+        {
+            return 0;
+        }
+        printf( "BLIT unavailable: %s\n", SDL_GetError( ) );
+        return software( base );
+    }
+    if ( !strcmp( mode, "blit" ) )
+    {
+        SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
+        SDL_GL_SetAttribute( SDL_GL_DEPTH_SIZE, 16 );
+        return overlay( base, 0 ) && overlay( base, SDL_FULLSCREEN ) && software( base );
     }
     if ( !strcmp( mode, "software" ) )
     {
@@ -410,11 +531,6 @@ static int run( struct Library *base, const char *mode, const char *path )
     }
     if ( !strcmp( mode, "errors" ) )
     {
-        if ( SDL_SetVideoMode( 320, 200, 16, SDL_OPENGLBLIT ) || !*SDL_GetError( ) )
-        {
-            return 0;
-        }
-        printf( "rejected BLIT: %s\n", SDL_GetError( ) );
         if ( SDL_GL_LoadLibrary( "RAM:missing-minigl.library" ) >= 0 )
         {
             return 0;

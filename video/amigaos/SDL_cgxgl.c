@@ -41,11 +41,29 @@ enum
     entry_count
 };
 
+// Only BLIT modes need a staging tile and a copy of the affected GL state.
+// Classic cannot reliably query these values through glGetIntegerv.
+#define TILE 64
+struct Overlay
+{
+    GLuint texture[2], binding;
+    GLenum mode, source, destination, alphaFunc;
+    GLclampf alphaRef;
+    GLint viewport[4];
+    GLfloat color[4], uv[2];
+    unsigned locks;
+    int allocated[2];
+    unsigned next;
+    unsigned enabled;
+    Uint32 pixels[TILE * TILE];
+};
+
 struct SDL_PrivateGLData
 {
     struct Library *base;
     struct MiniGLTable *table;
     void *context;
+    struct Overlay *overlay;
     Uint16 code[entry_count][6];
 };
 
@@ -167,6 +185,16 @@ void CGX_GL_DestroyContext( _THIS )
     struct SDL_PrivateGLData *state = this->gl_data;
     if ( state && state->context )
     {
+        if ( state->overlay )
+        {
+            state->table->GLDeleteTextures( state->context, 2, state->overlay->texture );
+            free( state->overlay );
+            state->overlay = NULL;
+#define SDL_GL_PROC( result, name, params, args, member, call ) bind_entry( state, index_##name, adapt_##name );
+#include "SDL_glprocs.h"
+#undef SDL_GL_PROC
+            CacheClearU( );
+        }
         state->table->MGLDeleteContext( state->context );
         if ( *state->table->current == state->context )
         {
@@ -277,4 +305,344 @@ int CGX_GL_GetAttribute( _THIS, SDL_GLattr attr, int *value )
     }
     *value = actual;
     return 0;
+}
+
+// Adapter calls run with the caller's A4, so use no resident globals here.
+static inline unsigned capability_bit( GLenum cap )
+{
+    switch ( cap )
+    {
+        case GL_TEXTURE_2D:
+            return 1u << 0;
+        case GL_BLEND:
+            return 1u << 1;
+        case GL_DEPTH_TEST:
+            return 1u << 2;
+        case GL_ALPHA_TEST:
+            return 1u << 3;
+        case GL_CULL_FACE:
+            return 1u << 4;
+        case GL_LIGHTING:
+            return 1u << 5;
+        case GL_SCISSOR_TEST:
+            return 1u << 6;
+        case GL_FOG:
+            return 1u << 7;
+        default:
+            return 0;
+    }
+}
+
+// Restore the application alpha test after masked tiles.
+static void overlay_glAlphaFunc( GLenum func, GLclampf ref )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    state->overlay->alphaFunc = func;
+    state->overlay->alphaRef = ref;
+    state->table->GLAlphaFunc( state->context, func, ref );
+}
+
+// Remember glEnable for restoration after SDL draws its overlay.
+static void overlay_glEnable( GLenum cap )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    o->enabled |= capability_bit( cap );
+    state->table->MGLSetState( state->context, cap, 1 );
+}
+
+// Remember glDisable for restoration after SDL draws its overlay.
+static void overlay_glDisable( GLenum cap )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    o->enabled &= ~capability_bit( cap );
+    state->table->MGLSetState( state->context, cap, 0 );
+}
+
+// Remember glMatrixMode for restoration after SDL draws its overlay.
+static void overlay_glMatrixMode( GLenum mode )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    o->mode = mode;
+    state->table->GLMatrixMode( state->context, mode );
+}
+
+// Remember glBindTexture for restoration after SDL draws its overlay.
+static void overlay_glBindTexture( GLenum target, GLuint texture )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    o->binding = texture;
+    state->table->GLBindTexture( state->context, target, texture );
+}
+
+// Remember glDeleteTextures for restoration after SDL draws its overlay.
+static void overlay_glDeleteTextures( GLsizei n, const GLuint *textures )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    for ( int i = 0; i < n; ++i )
+    {
+        if ( textures[i] == o->binding )
+        {
+            o->binding = 0;
+        }
+    }
+    state->table->GLDeleteTextures( state->context, n, textures );
+}
+
+// Remember glBlendFunc for restoration after SDL draws its overlay.
+static void overlay_glBlendFunc( GLenum sfactor, GLenum dfactor )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    o->source = sfactor;
+    o->destination = dfactor;
+    state->table->GLBlendFunc( state->context, sfactor, dfactor );
+}
+
+// Remember glViewport for restoration after SDL draws its overlay.
+static void overlay_glViewport( GLint x, GLint y, GLsizei width, GLsizei height )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    o->viewport[0] = x;
+    o->viewport[1] = y;
+    o->viewport[2] = width;
+    o->viewport[3] = height;
+    state->table->GLViewport( state->context, x, y, width, height );
+}
+
+// Remember glTexCoord2f for restoration after SDL draws its overlay.
+static void overlay_glTexCoord2f( GLfloat s, GLfloat t )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    o->uv[0] = s;
+    o->uv[1] = t;
+    state->table->GLTexCoord2f( state->context, s, t );
+}
+
+// Remember glColor4f for restoration after SDL draws its overlay.
+static void overlay_glColor4f( GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    o->color[0] = red;
+    o->color[1] = green;
+    o->color[2] = blue;
+    o->color[3] = alpha;
+    state->table->GLColor4f( state->context, red, green, blue, alpha );
+}
+
+// Remember glColor3f for restoration after SDL draws its overlay.
+static void overlay_glColor3f( GLfloat red, GLfloat green, GLfloat blue )
+{
+    register struct SDL_PrivateGLData *state asm( "a0" );
+    asm volatile( "" : "=a"( state ) );
+    struct Overlay *o = state->overlay;
+    o->color[0] = red;
+    o->color[1] = green;
+    o->color[2] = blue;
+    o->color[3] = 1.0f;
+    state->table->GLColor4f( state->context, red, green, blue, 1.0f );
+}
+
+// Keep the native GL screen intact and let SDL own the software shadow.
+int CGX_GL_Overlay( _THIS, SDL_Surface *surface )
+{
+    struct SDL_PrivateGLData *state = this->gl_data;
+    struct Overlay *o = calloc( 1, sizeof( *o ) );
+    if ( !o )
+    {
+        SDL_OutOfMemory( );
+        return -1;
+    }
+    state->table->GLGenTextures( state->context, 2, o->texture );
+    if ( !o->texture[0] || !o->texture[1] )
+    {
+        free( o );
+        SDL_SetError( "MiniGL cannot allocate the SDL overlay texture" );
+        return -1;
+    }
+    state->overlay = o;
+    o->mode = GL_MODELVIEW;
+    o->alphaFunc = GL_ALWAYS;
+    o->source = GL_ONE;
+    o->viewport[2] = surface->w;
+    o->viewport[3] = surface->h;
+    for ( int i = 0; i < 4; ++i )
+    {
+        o->color[i] = 1.0f;
+    }
+    bind_entry( state, index_glAlphaFunc, overlay_glAlphaFunc );
+    bind_entry( state, index_glEnable, overlay_glEnable );
+    bind_entry( state, index_glDisable, overlay_glDisable );
+    bind_entry( state, index_glMatrixMode, overlay_glMatrixMode );
+    bind_entry( state, index_glBindTexture, overlay_glBindTexture );
+    bind_entry( state, index_glDeleteTextures, overlay_glDeleteTextures );
+    bind_entry( state, index_glBlendFunc, overlay_glBlendFunc );
+    bind_entry( state, index_glViewport, overlay_glViewport );
+    bind_entry( state, index_glTexCoord2f, overlay_glTexCoord2f );
+    bind_entry( state, index_glColor4f, overlay_glColor4f );
+    bind_entry( state, index_glColor3f, overlay_glColor3f );
+    CacheClearU( );
+    return 0;
+}
+
+// Change only the state used to composite an RGBA tile.
+void CGX_GL_OverlayLock( _THIS, int lock )
+{
+    struct SDL_PrivateGLData *state = this ? this->gl_data : NULL;
+    struct Overlay *o = state ? state->overlay : NULL;
+    if ( !o )
+    {
+        return;
+    }
+    if ( lock )
+    {
+        if ( ++o->locks > 1 )
+        {
+            return;
+        }
+    }
+    else if ( !o->locks || --o->locks )
+    {
+        return;
+    }
+    struct MiniGLTable *t = state->table;
+    void *c = state->context;
+    const GLenum caps[] = { GL_TEXTURE_2D, GL_BLEND, GL_DEPTH_TEST, GL_ALPHA_TEST, GL_CULL_FACE, GL_LIGHTING, GL_SCISSOR_TEST, GL_FOG };
+    for ( unsigned i = 0; i < SDL_arraysize( caps ); ++i )
+    {
+        unsigned saved = !!(o->enabled & capability_bit( caps[i] ));
+        unsigned wanted = caps[i] == GL_TEXTURE_2D || caps[i] == GL_BLEND;
+        if ( saved != wanted )
+        {
+            t->MGLSetState( c, caps[i], lock ? wanted : saved );
+        }
+    }
+    if ( lock )
+    {
+        t->GLMatrixMode( c, GL_PROJECTION );
+        t->GLPushMatrix( c );
+        t->GLLoadIdentity( c );
+        t->GLMatrixMode( c, GL_MODELVIEW );
+        t->GLPushMatrix( c );
+        t->GLLoadIdentity( c );
+        t->GLViewport( c, 0, 0, this->shadow->w, this->shadow->h );
+        t->GLBlendFunc( c, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+        t->GLColor4f( c, 1, 1, 1, 1 );
+    }
+    else
+    {
+        t->GLBindTexture( c, GL_TEXTURE_2D, o->binding );
+        t->GLColor4f( c, o->color[0], o->color[1], o->color[2], o->color[3] );
+        t->GLTexCoord2f( c, o->uv[0], o->uv[1] );
+        t->GLAlphaFunc( c, o->alphaFunc, o->alphaRef );
+        t->GLBlendFunc( c, o->source, o->destination );
+        t->GLViewport( c, o->viewport[0], o->viewport[1], o->viewport[2], o->viewport[3] );
+        t->GLMatrixMode( c, GL_MODELVIEW );
+        t->GLPopMatrix( c );
+        t->GLMatrixMode( c, GL_PROJECTION );
+        t->GLPopMatrix( c );
+        t->GLMatrixMode( c, o->mode );
+    }
+}
+
+// Upload bounded, tightly packed tiles without relying on GL_UNPACK_ROW_LENGTH.
+void CGX_GL_OverlayRects( _THIS, int count, const SDL_Rect *rects )
+{
+    struct SDL_PrivateGLData *state = this ? this->gl_data : NULL;
+    if ( !state || !state->overlay || !rects || count <= 0 )
+    {
+        return;
+    }
+    CGX_GL_OverlayLock( this, 1 );
+    SDL_Surface *s = this->shadow;
+    struct MiniGLTable *t = state->table;
+    void *c = state->context;
+    Uint32 *tile = state->overlay->pixels;
+    int masked = 0;
+    for ( int i = 0; i < count; ++i )
+    {
+        int right = SDL_min( s->w, rects[i].x + rects[i].w );
+        int bottom = SDL_min( s->h, rects[i].y + rects[i].h );
+        for ( int y = SDL_max( 0, rects[i].y ); y < bottom; y += TILE )
+        {
+            for ( int x = SDL_max( 0, rects[i].x ); x < right; x += TILE )
+            {
+                int w = SDL_min( TILE, right-x );
+                int h = SDL_min( TILE, bottom-y );
+                int binary = 1;
+                for ( int row = 0; row < h; ++row )
+                {
+                    Uint8 *src = (Uint8 *)s->pixels + (y+row) * s->pitch + x * 4;
+                    memcpy( tile + row * TILE, src, w * 4 );
+                    for ( int col = 0; binary && col < w; ++col )
+                    {
+                        Uint8 alpha = src[col*4+3];
+                        binary = alpha == 0 || alpha == 255;
+                    }
+                }
+                // Classic expands 4-bit alpha to 0..240. Avoid blending opaque texels.
+                if ( binary != masked )
+                {
+                    masked = binary;
+                    t->MGLSetState( c, GL_BLEND, !masked );
+                    t->MGLSetState( c, GL_ALPHA_TEST, masked );
+                    t->GLAlphaFunc( c, GL_GREATER, 0.5f );
+                }
+                // Wazp3D can still be sampling the previous tile during the next upload.
+                unsigned slot = state->overlay->next;
+                state->overlay->next ^= 1;
+                t->GLBindTexture( c, GL_TEXTURE_2D, state->overlay->texture[slot] );
+                if ( !state->overlay->allocated[slot] )
+                {
+                    t->GLTexImage2D( c, GL_TEXTURE_2D, 0, GL_RGBA, TILE, TILE, 0, GL_RGBA, GL_UNSIGNED_BYTE, tile );
+                    t->GLTexParameteri( c, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+                    t->GLTexParameteri( c, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+                    state->overlay->allocated[slot] = 1;
+                }
+                else
+                {
+                    t->GLTexSubImage2D( c, GL_TEXTURE_2D, 0, 0, 0, TILE, TILE, GL_RGBA, GL_UNSIGNED_BYTE, tile );
+                }
+                GLfloat l = 2.0f * x / s->w - 1;
+                GLfloat r = 2.0f * (x+w) / s->w - 1;
+                GLfloat top = 1 - 2.0f * y / s->h;
+                GLfloat b = 1 - 2.0f * (y+h) / s->h;
+                GLfloat u = (GLfloat)w / TILE;
+                GLfloat v = (GLfloat)h / TILE;
+                t->GLBegin( c, GL_TRIANGLE_FAN );
+                t->GLTexCoord2f( c, 0, 0 );
+                t->GLVertex4f( c, l, top, 0, 1 );
+                t->GLTexCoord2f( c, 0, v );
+                t->GLVertex4f( c, l, b, 0, 1 );
+                t->GLTexCoord2f( c, u, v );
+                t->GLVertex4f( c, r, b, 0, 1 );
+                t->GLTexCoord2f( c, u, 0 );
+                t->GLVertex4f( c, r, top, 0, 1 );
+                t->GLEnd( c );
+            }
+        }
+    }
+    if ( masked )
+    {
+        t->MGLSetState( c, GL_BLEND, 1 );
+        t->MGLSetState( c, GL_ALPHA_TEST, 0 );
+    }
+    CGX_GL_OverlayLock( this, 0 );
 }

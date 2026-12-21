@@ -87,8 +87,17 @@ try
             $names += "$kind-$mode"
             $lines += "minigl-68020-$kind-proc $mode >$kind-$mode.log"
         }
+        if ( $Driver -in 'none','nodriver' )
+        {
+            $names += "$kind-no-blit"
+            $lines += "minigl-68020-$kind-proc no-blit >$kind-no-blit.log"
+        }
         if ( $Driver -in 'Warp','Quark' )
         {
+            $names += "$kind-cube"
+            $lines += "minigl-68020-$kind-cube bench >$kind-cube.log"
+            $names += "$kind-blit"
+            $lines += "minigl-68020-$kind-proc blit >$kind-blit.log"
             $names += "$kind-input"
             $lines += "minigl-68020-$kind-proc input >$kind-input.log"
             $names += "$kind-link", "$kind-060"

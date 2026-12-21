@@ -1,0 +1,6 @@
+mode=errors
+cycle=0 chip=2032920 fast=122834000 largest=122306216 vram=27363808 vramLargest=27363808 audio=0
+rejected path: Cannot open RAM:missing-minigl.library (MiniGL 29.1 required)
+software bpp=16 pitch=640
+cycle=-1 chip=2032920 fast=122834000 largest=122306216 vram=27363808 vramLargest=27363808 audio=0
+PASS

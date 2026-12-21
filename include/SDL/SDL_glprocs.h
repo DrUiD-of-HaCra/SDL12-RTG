@@ -92,3 +92,48 @@ SDL_GL_PROC( void, glReadPixels, ( GLint x, GLint y, GLsizei width, GLsizei heig
 
 // Forward glGetIntegerv to the current context.
 SDL_GL_PROC( void, glGetIntegerv, ( GLenum pname, GLint *params ), ( pname, params ), GLGetIntegerv, ( state->context, pname, params ) )
+
+// Forward glPushMatrix to the current context.
+SDL_GL_PROC( void, glPushMatrix, ( void ), (  ), GLPushMatrix, ( state->context ) )
+
+// Forward glPopMatrix to the current context.
+SDL_GL_PROC( void, glPopMatrix, ( void ), (  ), GLPopMatrix, ( state->context ) )
+
+// Forward glTranslatef to the current context.
+SDL_GL_PROC( void, glTranslatef, ( GLfloat x, GLfloat y, GLfloat z ), ( x, y, z ), GLTranslatef, ( state->context, x, y, z ) )
+
+// Forward glRotatef to the current context.
+SDL_GL_PROC( void, glRotatef, ( GLfloat angle, GLfloat x, GLfloat y, GLfloat z ), ( angle, x, y, z ), GLRotatef, ( state->context, angle, x, y, z ) )
+
+// Forward glScalef to the current context.
+SDL_GL_PROC( void, glScalef, ( GLfloat x, GLfloat y, GLfloat z ), ( x, y, z ), GLScalef, ( state->context, x, y, z ) )
+
+// Forward glMultMatrixf to the current context.
+SDL_GL_PROC( void, glMultMatrixf, ( const GLfloat *m ), ( m ), GLMultMatrixf, ( state->context, m ) )
+
+// Forward glFrustum to the current context.
+SDL_GL_PROC( void, glFrustum, ( GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdouble zNear, GLdouble zFar ), ( left, right, bottom, top, zNear, zFar ), GLFrustum, ( state->context, left, right, bottom, top, zNear, zFar ) )
+
+// Forward glOrtho to the current context.
+SDL_GL_PROC( void, glOrtho, ( GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdouble zNear, GLdouble zFar ), ( left, right, bottom, top, zNear, zFar ), GLOrtho, ( state->context, left, right, bottom, top, zNear, zFar ) )
+
+// Forward glGetString to the current context.
+SDL_GL_PROC( const GLubyte *, glGetString, ( GLenum name ), ( name ), GLGetString, ( state->context, name ) )
+
+// Forward glFinish to the current context.
+SDL_GL_PROC( void, glFinish, ( void ), (  ), GLFinish, ( state->context ) )
+
+// Forward glFlush to the current context.
+SDL_GL_PROC( void, glFlush, ( void ), (  ), GLFlush, ( state->context ) )
+
+// Forward glDrawElements to the current context.
+SDL_GL_PROC( void, glDrawElements, ( GLenum mode, GLsizei count, GLenum type, const GLvoid *indices ), ( mode, count, type, indices ), GLDrawElements, ( state->context, mode, count, type, indices ) )
+
+// Forward glTexSubImage2D to the current context.
+SDL_GL_PROC( void, glTexSubImage2D, ( GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const GLvoid *pixels ), ( target, level, xoffset, yoffset, width, height, format, type, pixels ), GLTexSubImage2D, ( state->context, target, level, xoffset, yoffset, width, height, format, type, pixels ) )
+
+// Forward glVertex2f to the current context.
+SDL_GL_PROC( void, glVertex2f, ( GLfloat x, GLfloat y ), ( x, y ), GLVertex4f, ( state->context, x, y, 0.0f, 1.0f ) )
+
+// Forward glColor3f to the current context.
+SDL_GL_PROC( void, glColor3f, ( GLfloat red, GLfloat green, GLfloat blue ), ( red, green, blue ), GLColor4f, ( state->context, red, green, blue, 1.0f ) )

@@ -1,0 +1,3 @@
+tile=54,200,192 corner=0,0,0
+frames=180 draw_ms=66 swap_ms=5 total_ms=115 glError=0
+PASS

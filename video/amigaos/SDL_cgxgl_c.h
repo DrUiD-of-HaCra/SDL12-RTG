@@ -50,3 +50,12 @@ void *CGX_GL_GetProcAddress( SDL_VideoDevice *device, const char *name );
 
 // Open the requested MiniGL driver on demand.
 int CGX_GL_LoadLibrary( SDL_VideoDevice *device, const char *path );
+
+// Create a texture for the software SDL_OPENGLBLIT surface.
+int CGX_GL_Overlay( SDL_VideoDevice *device, SDL_Surface *surface );
+
+// Save or restore the GL state around nested blits.
+void CGX_GL_OverlayLock( SDL_VideoDevice *device, int lock );
+
+// Composite clipped updates into the current framebuffer.
+void CGX_GL_OverlayRects( SDL_VideoDevice *device, int count, const SDL_Rect *rects );

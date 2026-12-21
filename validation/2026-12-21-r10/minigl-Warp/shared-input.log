@@ -1,0 +1,8 @@
+mode=input
+cycle=0 chip=2032920 fast=122923072 largest=122306216 vram=27363808 vramLargest=27363808 audio=0
+lost=1 gained=1 key=3 click=3
+context depth=-1 double=-1
+8 frames ms=11 swap_ms=0 glError=0
+cycle=1 chip=2032904 fast=120257072 largest=120084048 vram=27107792 vramLargest=27107792 audio=0
+cycle=-1 chip=2032920 fast=122923072 largest=122306216 vram=27363808 vramLargest=27363808 audio=0
+PASS

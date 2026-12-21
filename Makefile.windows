@@ -80,7 +80,7 @@ shared: $(SHAREDDIR)/libSDL12RTG.a $(SHAREDDIR)/SDL12RTG.library
 GLDIR := build/minigl-$(CPU)
 GLHEADERS := include/SDL/SDL_minigl.h include/SDL/SDL_glprocs.h
 video/amigaos/SDL_cgxgl.go: $(GLHEADERS) video/amigaos/SDL_minigl_table.h video/amigaos/SDL_cgxgl_c.h
-video/amigaos/SDL_cgxvideo.go: video/amigaos/SDL_cgxgl_c.h
+video/SDL_video.go video/amigaos/SDL_cgxvideo.go: video/amigaos/SDL_cgxgl_c.h
 video/SDL_video.go: include/SDL/SDL_config_amigaos.h
 $(GLDIR)/libGL.a: shared/minigl-client.c $(GLHEADERS) include/SDL/SDL_opengl.h
 	mkdir -p "$(GLDIR)"

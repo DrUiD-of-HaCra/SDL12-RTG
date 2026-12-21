@@ -25,6 +25,9 @@
 
 #include "SDL.h"
 #include "SDL_sysvideo.h"
+#ifdef SDL_VIDEO_MINIGL
+#include "amigaos/SDL_cgxgl_c.h"
+#endif
 #include "SDL_blit.h"
 #include "SDL_pixels_c.h"
 #include "SDL_cursor_c.h"
@@ -552,13 +555,6 @@ SDL_Surface *SDL_SetVideoMode(int width, int height, int bpp, Uint32 flags) {
 	}
 
 	is_opengl = ((flags & SDL_OPENGL) == SDL_OPENGL);
-#ifdef SDL_VIDEO_MINIGL
-    if ( (flags&SDL_OPENGLBLIT) == SDL_OPENGLBLIT )
-    {
-        SDL_SetError( "MiniGL does not support SDL_OPENGLBLIT" );
-        return NULL;
-    }
-#endif
 	if ( is_opengl ) {
 		/* These flags are for 2D video modes only */
 		flags &= ~(SDL_HWSURFACE | SDL_DOUBLEBUF);
@@ -731,7 +727,19 @@ SDL_Surface *SDL_SetVideoMode(int width, int height, int bpp, Uint32 flags) {
 	if ((flags & SDL_OPENGLBLIT) == SDL_OPENGLBLIT ) {
 
 		/* Load GL functions for performing the texture updates */
-#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
+#ifdef SDL_VIDEO_MINIGL
+        SDL_Surface *surface = SDL_CreateRGBSurface( SDL_SWSURFACE, width, height, 32,
+                                                     0xff000000, 0x00ff0000, 0x0000ff00, 0xff );
+        if ( !surface || CGX_GL_Overlay( video, surface ) < 0 )
+        {
+            SDL_FreeSurface( surface );
+            CGX_GL_DestroyContext( video );
+            return NULL;
+        }
+        surface->flags = (mode->flags & (SDL_FULLSCREEN | SDL_NOFRAME | SDL_RESIZABLE)) | SDL_OPENGLBLIT;
+        SDL_memset( surface->pixels, 255, surface->pitch * surface->h );
+        SDL_ShadowSurface = surface;
+#elif SDL_VIDEO_OPENGL
 
 		/* Create a software surface for blitting */
 #ifdef GL_VERSION_1_2
@@ -844,11 +852,8 @@ SDL_Surface *SDL_SetVideoMode(int width, int height, int bpp, Uint32 flags) {
 			SDL_SetError("Couldn't create shadow surface");
 			return (NULL);
 		}
-		SDL_PublicSurface = SDL_ShadowSurface;
-	} else {
-		D(bug("Using no Shadowsurface \n"));
-		SDL_PublicSurface = SDL_VideoSurface;
-	}
+    }
+    SDL_PublicSurface = SDL_ShadowSurface ? SDL_ShadowSurface : SDL_VideoSurface;
 
 	video->info.vfmt = SDL_VideoSurface->format;
 	video->info.current_w = SDL_VideoSurface->w;
@@ -1134,6 +1139,13 @@ static void update_window_tiles( SDL_Surface *screen, int count, SDL_Rect *rects
 // Combine software window updates before both palette expansion and RTG upload.
 void SDL_UpdateRects( SDL_Surface *screen, int numrects, SDL_Rect *rects )
 {
+#ifdef SDL_VIDEO_MINIGL
+    if ( screen && screen == SDL_ShadowSurface && (screen->flags&SDL_OPENGLBLIT) == SDL_OPENGLBLIT )
+    {
+        CGX_GL_OverlayRects( current_video, numrects, rects );
+        return;
+    }
+#endif
 #if defined( SDL_CLASSIC_RTG )
     if ( numrects > 0 && (numrects > 1 || !inside_window( screen, rects )) &&
          screen == SDL_PublicSurface &&
@@ -1152,6 +1164,13 @@ void SDL_UpdateRects( SDL_Surface *screen, int numrects, SDL_Rect *rects )
  * Performs hardware double buffering, if possible, or a full update if not.
  */
 int SDL_Flip(SDL_Surface *screen) {
+#ifdef SDL_VIDEO_MINIGL
+    if ( screen && screen == SDL_ShadowSurface && (screen->flags&SDL_OPENGLBLIT) == SDL_OPENGLBLIT )
+    {
+        SDL_UpdateRect( screen, 0, 0, 0, 0 );
+        return 0;
+    }
+#endif
 	extern int skipframe, toggle;
 	SDL_VideoDevice *video;
 	if ( skipframe ) {
@@ -1603,7 +1622,9 @@ void SDL_GL_UpdateRectsLock(SDL_VideoDevice *this, int numrects, SDL_Rect *rects
 
 /* Update rects without state setting and changing (the caller is responsible for it) */
 void SDL_GL_UpdateRects(int numrects, SDL_Rect *rects) {
-#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
+#ifdef SDL_VIDEO_MINIGL
+    CGX_GL_OverlayRects( current_video, numrects, rects );
+#elif SDL_VIDEO_OPENGL
 	SDL_VideoDevice *this = current_video;
 	SDL_Rect update, tmp;
 	int x, y, i;
@@ -1676,7 +1697,9 @@ void SDL_GL_UpdateRects(int numrects, SDL_Rect *rects) {
 
 /* Lock == save current state */
 void SDL_GL_Lock() {
-#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
+#ifdef SDL_VIDEO_MINIGL
+    CGX_GL_OverlayLock( current_video, 1 );
+#elif SDL_VIDEO_OPENGL
 	lock_count--;
 	if (lock_count==-1)
 	{
@@ -1723,7 +1746,9 @@ void SDL_GL_Lock() {
 
 /* Unlock == restore saved state */
 void SDL_GL_Unlock() {
-#if SDL_VIDEO_OPENGL && !defined(SDL_VIDEO_MINIGL)
+#ifdef SDL_VIDEO_MINIGL
+    CGX_GL_OverlayLock( current_video, 0 );
+#elif SDL_VIDEO_OPENGL
 	lock_count++;
 	if (lock_count==0)
 	{

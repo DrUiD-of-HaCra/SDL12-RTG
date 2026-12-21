@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Force "$stage\include", "$stage\lib", "$stage\Libs
 Copy-Item "$root\include\SDL" "$stage\include" -Recurse -Force
 Copy-Item "$root\libSDL.a", "$root\build\shared-68020\libSDL12RTG.a", "$root\build\minigl-68020\libGL.a" "$stage\lib" -Force
 Copy-Item "$root\build\shared-68020\SDL12RTG.library" "$stage\Libs" -Force
-Copy-Item "$PSScriptRoot\minigl.c" "$stage\examples" -Force
+Copy-Item "$PSScriptRoot\minigl.c", "$PSScriptRoot\minigl-cube.c" "$stage\examples" -Force
 Copy-Item "$root\COPYING", "$root\docs\MiniGL-SDK.md" $stage -Force
 Compress-Archive -Path "$stage\*" -DestinationPath "$root\build\minigl-sdk.zip" -Force
 $unpacked = "$root\build\minigl-unpacked"
@@ -27,6 +27,12 @@ foreach ( $cpu in '68020', '68060' )
     foreach ( $kind in 'static', 'shared' )
     {
         $lib = if ( $kind -eq 'shared' ) { 'libSDL12RTG.a' } else { 'libSDL.a' }
+        $cube = "$PSScriptRoot\bin\minigl-$cpu-$kind-cube"
+        & m68k-amigaos-gcc.exe -O2 -Wall -std=gnu99 "-mcpu=$cpu" -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H "-I$unpacked\include" "$unpacked\examples\minigl-cube.c" "$unpacked\lib\libGL.a" "$unpacked\lib\$lib" -lm -o $cube
+        if ( $LASTEXITCODE )
+        {
+            throw "Build failed for $cube"
+        }
         foreach ( $binding in 'proc', 'link' )
         {
             $extra = @()
