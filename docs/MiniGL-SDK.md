@@ -1,6 +1,6 @@
 # Opcjonalny MiniGL w SDL12-RTG
 
-SDK testowe dla AmigaOS 3.x, RTG, GCC 16, stosowego ABI 68k i FPU. Biblioteki zbudowano dla 68020. Klient 68060 może użyć tych samych archiwów. Obowiązuje licencja SDL z pliku `COPYING`. Pakiet nie zawiera sterowników 3D.
+SDK testowe SDL 1.2.15-RTG r11 dla AmigaOS 3.x, RTG, GCC 16, stosowego ABI 68k i FPU. Biblioteki zbudowano dla 68020. Klient 68060 może użyć tych samych archiwów. Obowiązuje licencja SDL z pliku `COPYING`. Pakiet nie zawiera sterowników 3D.
 
 ## Budowanie
 
@@ -45,7 +45,7 @@ shared-proc input
 
 ## Nakładka SDL_OPENGLBLIT w r10
 
-Wariant shared wymaga SDL12RTG.library 1.11. Po zmianie trybu użyj
+Wariant shared r11 zawiera SDL12RTG.library 1.12. Funkcje MiniGL z r10 wymagają co najmniej wersji 1.11. Po zmianie trybu użyj
 `SDL_MiniGL_Bind( )` z nowego libGL.a albo pobierz funkcje osobno.
 Tryb `SDL_OPENGLBLIT` zwraca powierzchnię RGBA 32 bpp również przy ekranie
 16 bpp. Uwzględnij pitch. Użyj `SDL_MapRGBA`, żeby określić krycie.

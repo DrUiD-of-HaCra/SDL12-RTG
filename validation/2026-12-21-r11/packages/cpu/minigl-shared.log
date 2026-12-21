@@ -1,0 +1,5 @@
+mode=software
+cycle=0 chip=2026816 fast=124019992 largest=123914512 vram=27324560 vramLargest=27324560 audio=0
+software bpp=16 pitch=640
+cycle=-1 chip=2026816 fast=123887880 largest=123783200 vram=27324560 vramLargest=27324560 audio=0
+PASS

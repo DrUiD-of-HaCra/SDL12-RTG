@@ -86,15 +86,20 @@ static __inline__ Uint16 SDL_Swap16(Uint16 x)
 	__asm__("rlwimi %0,%2,8,16,23" : "=&r" (result) : "0" (x >> 8), "r" (x));
 	return result;
 }
-#elif defined(__GNUC__) && (defined(__M68000__) || defined(__M68020__))
-static __inline__ Uint16 SDL_Swap16(Uint16 x)
+#elif defined(__GNUC__) && defined(__m68k__) && !defined(__mcoldfire__)
+
+// Rotate the two bytes on classic 68k.
+static __inline__ Uint16 SDL_Swap16( Uint16 x )
 {
-	__asm__("rorw #8,%0" : "=d" (x) :  "0" (x) : "cc");
-	return x;
+    __asm__( "rorw #8,%0" : "+d"( x ) : : "cc" );
+    return x;
 }
 #else
-static __inline__ Uint16 SDL_Swap16(Uint16 x) {
-	return((x<<8)|(x>>8));
+
+// Keep the portable result explicitly narrowed for C++.
+static __inline__ Uint16 SDL_Swap16( Uint16 x )
+{
+    return SDL_static_cast( Uint16, (x<<8) | (x>>8) );
 }
 #endif
 
@@ -121,16 +126,20 @@ static __inline__ Uint32 SDL_Swap32(Uint32 x)
 	__asm__("rlwimi %0,%2,24,0,7"   : "=&r" (result) : "0" (result),    "r" (x));
 	return result;
 }
-#elif defined(__GNUC__) && (defined(__M68000__) || defined(__M68020__))
-static __inline__ Uint32 SDL_Swap32(Uint32 x)
+#elif defined(__GNUC__) && defined(__m68k__) && !defined(__mcoldfire__)
+
+// Reverse each word and exchange the halves on classic 68k.
+static __inline__ Uint32 SDL_Swap32( Uint32 x )
 {
-	//__asm__("rorw #8, %0; swap %0; rorw #8, %0" : "=d" (x) : "0" (x));
-	__builtin_bswap32(x);
-	return x;
+    __asm__( "rorw #8,%0\n\tswap %0\n\trorw #8,%0" : "+d"( x ) : : "cc" );
+    return x;
 }
 #else
-static __inline__ Uint32 SDL_Swap32(Uint32 x) {
-	return((x<<24)|((x<<8)&0x00FF0000)|((x>>8)&0x0000FF00)|(x>>24));
+
+// Reverse all four bytes without target-specific instructions.
+static __inline__ Uint32 SDL_Swap32( Uint32 x )
+{
+    return SDL_static_cast( Uint32, (x<<24) | ((x<<8)&0x00ff0000) | ((x>>8)&0x0000ff00) | (x>>24) );
 }
 #endif
 

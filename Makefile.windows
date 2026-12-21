@@ -13,6 +13,7 @@ GCCDEFINES += -DSDL_CLASSIC_RTG
 CLASSIC_API_OBJS := cpuinfo/SDL_cpuinfo.go file/SDL_loadso_amiga.go
 GOBJS += $(CLASSIC_API_OBJS)
 libSDL.a: $(CLASSIC_API_OBJS)
+$(filter %.go,$(GOBJS)): include/SDL/SDL_endian.h include/SDL/SDL_version.h
 
 # Rebuild the fallback conversions when the CRT feature list changes.
 stdlib/SDL_string.go: include/SDL/SDL_config_amigaos.h

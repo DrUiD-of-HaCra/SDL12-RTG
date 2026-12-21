@@ -1,0 +1,29 @@
+
+build/r11/endian-68020.o:     file format amiga
+
+
+Disassembly of section .text:
+
+00000000 <__Z11swap_valuestmy>:
+   0:	2f03           	movel d3,sp@-
+   2:	2f02           	movel d2,sp@-
+   4:	342f 000e      	movew sp@(14),d2
+   8:	e05a           	rorw #8,d2
+   a:	262f 0010      	movel sp@(16),d3
+   e:	e05b           	rorw #8,d3
+  10:	4843           	swap d3
+  12:	e05b           	rorw #8,d3
+  14:	202f 0018      	movel sp@(24),d0
+  18:	e058           	rorw #8,d0
+  1a:	4840           	swap d0
+  1c:	e058           	rorw #8,d0
+  1e:	222f 0014      	movel sp@(20),d1
+  22:	e059           	rorw #8,d1
+  24:	4841           	swap d1
+  26:	e059           	rorw #8,d1
+  28:	0282 0000 ffff 	andil #65535,d2
+  2e:	b782           	eorl d3,d2
+  30:	b581           	eorl d2,d1
+  32:	241f           	movel sp@+,d2
+  34:	261f           	movel sp@+,d3
+  36:	4e75           	rts

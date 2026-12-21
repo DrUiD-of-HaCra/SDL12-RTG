@@ -1,0 +1,9 @@
+mode=blit
+cycle=0 chip=2032920 fast=123924856 largest=122876704 vram=27363808 vramLargest=27363808 audio=0
+overlay flags=a pitch=1280
+overlay glError=0
+overlay flags=8000000a pitch=1280
+overlay glError=0
+software bpp=16 pitch=640
+cycle=-1 chip=2032920 fast=123792776 largest=122876704 vram=27363808 vramLargest=27363808 audio=0
+PASS

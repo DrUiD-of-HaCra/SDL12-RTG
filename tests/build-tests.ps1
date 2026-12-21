@@ -47,6 +47,16 @@ if ( $LASTEXITCODE -ne 0 )
 }
 foreach ( $kind in $libraries.Keys )
 {
+    $internal = @()
+    if ( $kind -eq 'static' )
+    {
+        $internal += '-DTEST_INTERNAL'
+    }
+    & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\migration.c" @joyFlags @internal $libraries[$kind] -lm -o "$PSScriptRoot\bin\migration-$kind"
+    if ( $LASTEXITCODE )
+    {
+        throw "Migration client build failed: $kind"
+    }
     foreach ( $name in @( 'ahi', 'ahi-bench', 'rtg-blit', 'window-updates', 'rtg-modes', 'yuv', 'stretch', 'surface-bench', 'page-flip' ) )
     {
         & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\$name.c" -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H "-I$fork\include" $libraries[$kind] -lm -o "$PSScriptRoot\bin\$name-$kind"

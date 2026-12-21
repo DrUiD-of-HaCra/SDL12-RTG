@@ -1,4 +1,30 @@
-# SDL 1.2.15 a SDL12-RTG r10
+# SDL 1.2.15 a SDL12-RTG
+
+## Wynik migracji r11
+
+Nagłówki i SDL_Linked_Version zgłaszają 1.2.15. Biblioteka rezydentna
+ma numer 1.12. Lista wektorów i liczba słów argumentów pozostały zgodne
+z r10. Zakres zmian obejmuje wspólny kod SDL 1.2.15 używany przez port
+AmigaOS 3.x. Zachowano lokalne sterowniki CGX, MiniGL, AHI i lowlevel.
+
+Wdrożono siedem zmian z tabeli niżej. [Test migracji](../tests/migration.c)
+sprawdza w obu wariantach numer wersji, kopiowanie prostokątów, kolejność
+bajtów, maski i odczyt z RPort na BGRX, wynik SDL_GetWMInfo, zegar w AHI
+oraz ponowną inicjalizację. Próby wewnętrznych funkcji joysticka i kolejki
+resize uruchamia klient statyczny. Testy są częścią standardowego przebiegu
+[build-tests](../tests/build-tests.ps1) i [run-tests](../tests/run-tests.ps1).
+[Raport](../validation/2026-12-21-r11/README.txt) zawiera też próbę klienta r10.
+
+W SDL_GetWMInfo tylko wynik 1 uprawnia do użycia uchwytu. Wywołanie
+SDL_VERSION na polu info.version jest wymagane także w starszych klientach.
+Różnica numeru poprawki między 1.2.14 i 1.2.15 nie unieważnia struktury.
+
+Poniższy audyt opisuje stan sprzed migracji. Zmiany w innych systemach
+operacyjnych pozostają poza zakresem portu. W konfiguracji Amigi nie ma
+HAVE_SIGACTION, więc wśród dwóch wariantów z SDL 1.2.15 obowiązuje ścieżka
+signal. Implementacja CD Audio nadal stanowi odrębne zadanie.
+
+## Audyt r10
 
 Porównanie z 21 grudnia 2026 obejmuje [SDL 1.2.14](https://www.libsdl.org/release/SDL-1.2.14.tar.gz),
 [SDL 1.2.15](https://www.libsdl.org/release/SDL-1.2.15.tar.gz) i kod portu dla AmigaOS 3.x.

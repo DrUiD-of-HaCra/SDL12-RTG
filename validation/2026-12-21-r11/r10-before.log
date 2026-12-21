@@ -1,0 +1,5 @@
+headers=1214 runtime=1.2.14
+swap=1 overlap=1
+wm-invalid=0 wm-valid=1 alpha=0
+bounds=0 resize=0
+FAIL SDL 1.2.15

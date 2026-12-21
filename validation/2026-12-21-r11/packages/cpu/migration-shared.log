@@ -1,0 +1,6 @@
+headers=1215 runtime=1.2.15
+swap=1 overlap=1
+RPort=9,26,43 171,205,239
+wm-invalid=-1 wm-valid=1 alpha=1
+AHI calls=4 ticks=121..182
+PASS SDL 1.2.15

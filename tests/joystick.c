@@ -58,6 +58,12 @@ static int test_samples( void )
     {
         return 0;
     }
+    SDL_ClearError( );
+    if ( SDL_JoystickIndex( NULL ) != -1 || !*SDL_GetError( ) || SDL_JoystickIndex( stick ) != 0 )
+    {
+        return 0;
+    }
+    SDL_ClearError( );
     sample[1] |= JPF_JOY_LEFT | JPF_JOY_DOWN | JPF_BUTTON_BLUE | JPF_BUTTON_PLAY;
     if ( !changes( stick, 2, 2, 0 ) || SDL_JoystickGetAxis( stick, 0 ) != -32768 ||
          SDL_JoystickGetAxis( stick, 1 ) != 32767 || !SDL_JoystickGetButton( stick, 1 ) ||

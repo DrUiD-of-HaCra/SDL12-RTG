@@ -15,7 +15,7 @@ extern void exit(int);
 // Derived from public-domain AmigaPorts/libnix f014ad6547031a418bbf3f02113b350c8f99c352.
 // This port publishes its resident version and delays expunge until the final close.
 #define SDL_LIB_VERSION 1
-#define SDL_LIB_REVISION 11
+#define SDL_LIB_REVISION 12
 #define SDL_STRINGIFY_VALUE( x ) #x
 #define SDL_STRINGIFY( x ) SDL_STRINGIFY_VALUE( x )
 

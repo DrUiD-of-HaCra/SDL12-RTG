@@ -2,23 +2,35 @@
 
 Build and run the [fifteen AmigaShell examples](examples/README.md) to try fullscreen page flipping, YUV playback, partial window updates, sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.14-r10/README.txt) and [shared](release/1.2.14-shared-r10/README.txt) installation instructions.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.15-r11/README.txt) and [shared](release/1.2.15-shared-r11/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r10](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-r10) · [Shared r10](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.14-shared-r10)
+[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r11](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-r11) · [Shared r11](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-shared-r11)
+
+### SDL 1.2.15-RTG r11
+
+- The headers and SDL_Linked_Version now report 1.2.15. SDL12RTG.library 1.12 retains the r10 vector table and stack ABI.
+- SDL_BlitSurface uses an overlap-safe copy in both directions on the same software surface.
+- The joystick event handlers reject invalid control indices before writing state. Opening a joystick reports allocation failures.
+- A queued SDL_VIDEORESIZE follows the last requested size even when it returns to the current dimensions. The mouse range follows that size.
+- SDL initializes timers before video and audio and shuts them down after those subsystems.
+- SDL_DisplayFormatAlpha preserves BGRA channel order on BGRX displays.
+- The 68k byte swaps select the classic GCC instruction path and preserve the portable fallback.
+- SDL_GetWMInfo returns 1 for a usable window, 0 when unavailable and -1 for a missing or incompatible version. Initialize info.version with SDL_VERSION and check for exactly 1 before using the handle.
+- The [migration probe](tests/migration.c) runs in the standard suite. See the [upstream comparison](docs/SDL-1.2.15-audit.md) and [WinUAE validation](validation/2026-12-21-r11/README.txt).
 
 ### Changes in r10
 
 - The Amiga driver supports SDL_OPENGLBLIT with a 32-bit RGBA software surface, clipped updates and explicit SDL_GL_SwapBuffers presentation.
 - MiniGL now exposes 46 GL functions, including matrix transforms, indexed drawing and texture updates. Shared clients need SDL12RTG.library 1.11 for the new entry points. The resident vector table is unchanged.
 - The [textured cube](tests/minigl-cube.c) runs interactively or measures 180 frames with the `bench` argument. See the [SDK guide](docs/MiniGL-SDK.md) and [WinUAE results](validation/2026-12-21-r10/README.txt).
-- The [SDL 1.2.15 comparison](docs/SDL-1.2.15-audit.md) lists the remaining differences from upstream. SDL still reports 1.2.14.
+- The [SDL 1.2.15 comparison](docs/SDL-1.2.15-audit.md) lists the remaining differences from upstream. In r10 SDL reported 1.2.14.
 
 ### Changes in r9
 
 - The CGX driver opens MiniGL on demand for SDL_OPENGL. The same executable can use software video without any 3D libraries.
 - SDL_GL_GetProcAddress exposes 31 OpenGL functions with the client stack ABI. The optional libGL.a caches those addresses after SDL_MiniGL_Bind().
 - SDL12RTG.library 1.10 adds the backend without changing the existing vector table.
-- The [MiniGL example](tests/minigl.c) tests a textured scene, depth, alpha and input in a native SDL window. See the [build instructions](release/1.2.14-r10/README.txt).
+- The [MiniGL example](tests/minigl.c) tests a textured scene, depth, alpha and input in a native SDL window. See the [build instructions](release/1.2.15-r11/README.txt).
 - The [RGB test](tests/minigl-swap.c) shows one frame of presentation latency with QuarkTex NG 1.2 beta 2. See the [release checks](https://github.com/DrUiD-of-HaCra/SDL12-RTG/tree/1.2.14-r9/validation/2026-12-21-r9).
 
 ### Changes in r8

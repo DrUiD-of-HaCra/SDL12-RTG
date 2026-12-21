@@ -110,8 +110,31 @@ static Uint32 ticks_started = 0;
 int surfaces_allocated = 0;
 #endif
 
-int SDL_InitSubSystem(Uint32 flags)
+// Start the clock before any driver can read it.
+int SDL_InitSubSystem( Uint32 flags )
 {
+#if !SDL_TIMERS_DISABLED
+    if ( !ticks_started )
+    {
+        SDL_StartTicks( );
+        ticks_started = 1;
+    }
+    if ( (flags&SDL_INIT_TIMER) && !(SDL_initialized&SDL_INIT_TIMER) )
+    {
+        if ( SDL_TimerInit( ) < 0 )
+        {
+            return -1;
+        }
+        SDL_initialized |= SDL_INIT_TIMER;
+    }
+#else
+    if ( flags & SDL_INIT_TIMER )
+    {
+        SDL_SetError( "SDL not built with timer support" );
+        return -1;
+    }
+#endif
+
 #ifndef NO_AMIGADEBUG
 	fprintf(stderr,"SDL: Before Video Init\n");
 #endif
@@ -154,30 +177,6 @@ int SDL_InitSubSystem(Uint32 flags)
 	D(bug("test"));
 #ifndef NO_AMIGADEBUG
 	fprintf(stderr,"SDL: After Audio Init\n");
-#endif
-
-
-#if !SDL_TIMERS_DISABLED
-	/* Initialize the timer subsystem */
-	if ( ! ticks_started ) {
-		SDL_StartTicks();
-		ticks_started = 1;
-	}
-	if ( (flags & SDL_INIT_TIMER) && !(SDL_initialized & SDL_INIT_TIMER) ) {
-		if ( SDL_TimerInit() < 0 ) {
-			return(-1);
-		}
-		SDL_initialized |= SDL_INIT_TIMER;
-	}
-#else
-	if ( flags & SDL_INIT_TIMER ) {
-		SDL_SetError("SDL not built with timer support");
-		return(-1);
-	}
-#endif
-
-#ifndef NO_AMIGADEBUG
-	fprintf(stderr,"SDL: After Timer Init\n");
 #endif
 
 
@@ -237,7 +236,8 @@ int SDL_Init(Uint32 flags)
 	return(0);
 }
 
-void SDL_QuitSubSystem(Uint32 flags)
+// Keep timers available to audio and video during shutdown.
+void SDL_QuitSubSystem( Uint32 flags )
 {
 	/* Shut down requested initialized subsystems */
 #if !SDL_CDROM_DISABLED
@@ -252,12 +252,6 @@ void SDL_QuitSubSystem(Uint32 flags)
 		SDL_initialized &= ~SDL_INIT_JOYSTICK;
 	}
 #endif
-#if !SDL_TIMERS_DISABLED
-	if ( (flags & SDL_initialized & SDL_INIT_TIMER) ) {
-		SDL_TimerQuit();
-		SDL_initialized &= ~SDL_INIT_TIMER;
-	}
-#endif
 #if !SDL_AUDIO_DISABLED
 	if ( (flags & SDL_initialized & SDL_INIT_AUDIO) ) {
 		SDL_AudioQuit();
@@ -269,6 +263,13 @@ void SDL_QuitSubSystem(Uint32 flags)
 		SDL_VideoQuit();
 		SDL_initialized &= ~SDL_INIT_VIDEO;
 	}
+#endif
+#if !SDL_TIMERS_DISABLED
+    if ( flags & SDL_initialized & SDL_INIT_TIMER )
+    {
+        SDL_TimerQuit( );
+        SDL_initialized &= ~SDL_INIT_TIMER;
+    }
 #endif
 }
 

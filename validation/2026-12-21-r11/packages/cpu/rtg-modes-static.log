@@ -1,0 +1,9 @@
+VRAM KiB=32768 hw=1 hwblit=1 swblit=0 fill=1
+PASS toggle bits=8 pitch=320
+PASS toggle bits=16 pitch=640
+PASS toggle bits=32 pitch=1280
+HW request=00000001 actual=00000001 pitch=1280
+PASS offscreen hardware blit
+HW request=c0000001 actual=c0000001 pitch=1280
+PASS offscreen hardware blit
+PASS RTG modes

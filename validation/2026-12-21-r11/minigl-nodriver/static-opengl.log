@@ -1,0 +1,8 @@
+mode=opengl
+cycle=0 chip=2032920 fast=124014672 largest=122876592 vram=27363808 vramLargest=27363808 audio=0
+Library initialization failed:
+- Warp3D.library
+GL unavailable: Cannot open minigl.library (MiniGL 29.1 required)
+error=Cannot open minigl.library (MiniGL 29.1 required)
+cycle=-1 chip=2032920 fast=122910648 largest=122306224 vram=27363808 vramLargest=27363808 audio=0
+FAIL

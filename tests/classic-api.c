@@ -395,7 +395,8 @@ int main( int argc, char **argv )
     {
         void *module = SDL_LoadObject( "SDL12RTG.library" );
         const SDL_version *(*version)( void ) = SDL_LoadFunction( module, "SDL_Linked_Version" );
-        int valid = version && version( )->major == 1 && version( )->patch == 14 &&
+        int valid = version && version( )->major == SDL_MAJOR_VERSION &&
+                    version( )->minor == SDL_MINOR_VERSION && version( )->patch == SDL_PATCHLEVEL &&
                     !SDL_LoadFunction( module, "missing_export" );
         SDL_UnloadObject( module );
         if ( !valid )
@@ -413,7 +414,7 @@ int main( int argc, char **argv )
         SDL_Surface *s = SDL_SetVideoMode( 320, 256, 32, SDL_SWSURFACE );
         SDL_SysWMinfo info;
         SDL_VERSION( &info.version );
-        if ( s && SDL_GetWMInfo( &info ) && (struct Window *)info.data == SDL_AmigaWindowAddr( ) )
+        if ( s && SDL_GetWMInfo( &info ) == 1 && (struct Window *)info.data == SDL_AmigaWindowAddr( ) )
         {
             struct Window *w = (struct Window *)info.data;
             ok = check_mouse( w );
@@ -438,7 +439,7 @@ int main( int argc, char **argv )
                 SDL_WM_SetIcon( icon, NULL );
                 SDL_FreeSurface( icon );
             }
-            int hidden = SDL_WM_IconifyWindow( ) && !SDL_GetWMInfo( &info ) &&
+            int hidden = SDL_WM_IconifyWindow( ) && SDL_GetWMInfo( &info ) == 0 &&
                          !(SDL_GetAppState( ) & SDL_APPACTIVE);
             SDL_Flip( s );
             SDL_Delay( 150 );
@@ -451,7 +452,7 @@ int main( int argc, char **argv )
             int minimized_again = clicked && SDL_WM_IconifyWindow( );
             s = SDL_SetVideoMode( 160, 120, 16, SDL_SWSURFACE );
             int restored = minimized_again && s &&
-                           SDL_GetWMInfo( &info ) && (SDL_GetAppState( ) & SDL_APPACTIVE);
+                           SDL_GetWMInfo( &info ) == 1 && (SDL_GetAppState( ) & SDL_APPACTIVE);
             puts( hidden && restored ? "PASS Workbench icon and restore" : "FAIL Workbench icon or restore" );
             int gamma16 = restored && check_gamma( CyberGfxBase, s, (struct Window *)info.data );
             puts( gamma16 ? "PASS gamma 16-bit client" : "FAIL gamma 16-bit client" );

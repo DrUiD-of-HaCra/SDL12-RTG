@@ -1,0 +1,6 @@
+mode=no-blit
+cycle=0 chip=2032920 fast=124157624 largest=123925192 vram=27363808 vramLargest=27363808 audio=0
+BLIT unavailable: Cannot open minigl.library (MiniGL 29.1 required)
+software bpp=16 pitch=640
+cycle=-1 chip=2032920 fast=124031592 largest=123793880 vram=27363808 vramLargest=27363808 audio=0
+PASS

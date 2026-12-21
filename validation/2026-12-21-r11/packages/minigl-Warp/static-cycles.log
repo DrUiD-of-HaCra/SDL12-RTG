@@ -1,0 +1,88 @@
+mode=cycles
+cycle=0 chip=2032920 fast=123119560 largest=122757064 vram=27363808 vramLargest=27363808 audio=0
+software bpp=16 pitch=640
+context depth=-1 double=-1
+8 frames ms=11 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=1 glError=0
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=1 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=18
+context depth=-1 double=-1
+8 frames ms=9 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=9 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=9 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=2 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=35
+context depth=-1 double=-1
+8 frames ms=15 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=17 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=13 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=3 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=54
+context depth=-1 double=-1
+8 frames ms=11 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=11 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=11 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=4 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=70
+context depth=-1 double=-1
+8 frames ms=9 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=11 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=9 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=5 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=87
+context depth=-1 double=-1
+8 frames ms=9 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=9 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=6 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=105
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=7 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=122
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=8 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=138
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=12 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=9 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=9 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=153
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+software bpp=16 pitch=640
+cycle=10 chip=2029344 fast=121835000 largest=121811400 vram=27363808 vramLargest=27363808 audio=171
+context depth=-1 double=-1
+8 frames ms=10 swap_ms=0 glError=0
+cycle=1 chip=2032904 fast=120393664 largest=120368888 vram=27107792 vramLargest=27107792 audio=171
+cycle=-1 chip=2032920 fast=122927072 largest=122757064 vram=27363808 vramLargest=27363808 audio=171
+PASS

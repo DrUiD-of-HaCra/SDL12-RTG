@@ -34,27 +34,20 @@ static struct {
 	int h;
 } last_resize;
 
-/* This is global for SDL_eventloop.c */
-int SDL_PrivateResize(int w, int h)
+// Replace pending resizes even when returning to the current mode dimensions.
+int SDL_PrivateResize( int w, int h )
 {
-	int posted;
-	SDL_Event events[32];
+    int posted;
+    SDL_Event events[32];
 
-	/* See if this event would change the video surface */
-	if ( !w || !h
-#ifndef __OS2__
-            || ((last_resize.w == w) && (last_resize.h == h))
-#endif
-    ) {
-		return(0);
-	}
-        last_resize.w = w;
-        last_resize.h = h;
-	if ( ! SDL_VideoSurface ||
-	     ((w == SDL_VideoSurface->w) && (h == SDL_VideoSurface->h)) ) {
-		return(0);
-	}
-	SDL_SetMouseRange(w, h);
+    if ( !w || !h || !current_video || !SDL_VideoSurface ||
+         (last_resize.w == w && last_resize.h == h) )
+    {
+        return 0;
+    }
+    last_resize.w = w;
+    last_resize.h = h;
+    SDL_SetMouseRange( w, h );
 
 	/* Pull out all old resize events */
 	SDL_PeepEvents(events, sizeof(events)/sizeof(events[0]),

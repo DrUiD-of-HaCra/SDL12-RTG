@@ -1,0 +1,9 @@
+START threads and timers
+PASS thread IDs, joins, signals and errors
+PASS semaphore, timeout and break
+PASS mutex, condition signal and broadcast
+PASS remove running timer and replace
+timers calls=2 extra=1 cancelled=0 first=32 gap=42 interval=40
+PASS multiple timers and interval changes
+PASS event shutdown, timer restart and signal balance
+PASS threads and timers

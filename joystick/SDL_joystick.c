@@ -38,7 +38,6 @@
 
 Uint8 SDL_numjoysticks = 0;
 SDL_Joystick **SDL_joysticks = NULL;
-static SDL_Joystick *default_joystick = NULL;
 
 int SDL_JoystickInit(void)
 {
@@ -60,7 +59,6 @@ int SDL_JoystickInit(void)
 		}
 		status = 0;
 	}
-	default_joystick = NULL;
 	return(status);
 }
 
@@ -92,87 +90,74 @@ const char *SDL_JoystickName(int device_index)
  *
  * This function returns a joystick identifier, or NULL if an error occurred.
  */
-SDL_Joystick *SDL_JoystickOpen(int device_index)
+// Reuse a live handle or allocate its state before exposing it to polling.
+SDL_Joystick *SDL_JoystickOpen( int device_index )
 {
-	int i;
-	SDL_Joystick *joystick;
+    int i;
+    SDL_Joystick *joystick;
 
-	if ( (device_index < 0) || (device_index >= SDL_numjoysticks) ) {
-		SDL_SetError("There are %d joysticks available",
-		             SDL_numjoysticks);
-		return(NULL);
-	}
+    if ( device_index < 0 || device_index >= SDL_numjoysticks )
+    {
+        SDL_SetError( "There are %d joysticks available", SDL_numjoysticks );
+        return NULL;
+    }
+    for ( i = 0; SDL_joysticks[i]; ++i )
+    {
+        joystick = SDL_joysticks[i];
+        if ( device_index == joystick->index )
+        {
+            ++joystick->ref_count;
+            return joystick;
+        }
+    }
 
-	/* If the joystick is already open, return it */
-	for ( i=0; SDL_joysticks[i]; ++i ) {
-		if ( device_index == SDL_joysticks[i]->index ) {
-			joystick = SDL_joysticks[i];
-			++joystick->ref_count;
-			return(joystick);
-		}
-	}
-  //#define SDL_free free
-	/* Create and initialize the joystick */
-	joystick = (SDL_Joystick *)SDL_malloc((sizeof *joystick));
-	if ( joystick != NULL ) {
-		SDL_memset(joystick, 0, (sizeof *joystick));
-		joystick->index = device_index;
-		if ( SDL_SYS_JoystickOpen(joystick) < 0 ) {
-			SDL_free(joystick);
-			joystick = NULL;
-		} else {
-			if ( joystick->naxes > 0 ) {
-				joystick->axes = (Sint16 *)SDL_malloc
-					(joystick->naxes*sizeof(Sint16));
-			}
-			if ( joystick->nhats > 0 ) {
-				joystick->hats = (Uint8 *)SDL_malloc
-					(joystick->nhats*sizeof(Uint8));
-			}
-			if ( joystick->nballs > 0 ) {
-				joystick->balls = (struct balldelta *)SDL_malloc
-				  (joystick->nballs*sizeof(*joystick->balls));
-			}
-			if ( joystick->nbuttons > 0 ) {
-				joystick->buttons = (Uint8 *)SDL_malloc
-					(joystick->nbuttons*sizeof(Uint8));
-			}
-			if ( ((joystick->naxes > 0) && !joystick->axes)
-			  || ((joystick->nhats > 0) && !joystick->hats)
-			  || ((joystick->nballs > 0) && !joystick->balls)
-			  || ((joystick->nbuttons > 0) && !joystick->buttons)) {
-				SDL_OutOfMemory();
-				SDL_JoystickClose(joystick);
-                return NULL;
-			}
-			if ( joystick->axes ) {
-				SDL_memset(joystick->axes, 0,
-					joystick->naxes*sizeof(Sint16));
-			}
-			if ( joystick->hats ) {
-				SDL_memset(joystick->hats, 0,
-					joystick->nhats*sizeof(Uint8));
-			}
-			if ( joystick->balls ) {
-				SDL_memset(joystick->balls, 0,
-				  joystick->nballs*sizeof(*joystick->balls));
-			}
-			if ( joystick->buttons ) {
-				SDL_memset(joystick->buttons, 0,
-					joystick->nbuttons*sizeof(Uint8));
-			}
-		}
-	}
-	if ( joystick ) {
-		/* Add joystick to list */
-		++joystick->ref_count;
-		SDL_Lock_EventThread();
-		for ( i=0; SDL_joysticks[i]; ++i )
-			/* Skip to next joystick */;
-		SDL_joysticks[i] = joystick;
-		SDL_Unlock_EventThread();
-	}
-	return(joystick);
+    joystick = SDL_calloc( 1, sizeof( *joystick ) );
+    if ( !joystick )
+    {
+        SDL_OutOfMemory( );
+        return NULL;
+    }
+    joystick->index = device_index;
+    if ( SDL_SYS_JoystickOpen( joystick ) < 0 )
+    {
+        SDL_free( joystick );
+        return NULL;
+    }
+    joystick->ref_count = 1;
+    if ( joystick->naxes > 0 )
+    {
+        joystick->axes = SDL_calloc( joystick->naxes, sizeof( *joystick->axes ) );
+    }
+    if ( joystick->nhats > 0 )
+    {
+        joystick->hats = SDL_calloc( joystick->nhats, sizeof( *joystick->hats ) );
+    }
+    if ( joystick->nballs > 0 )
+    {
+        joystick->balls = SDL_calloc( joystick->nballs, sizeof( *joystick->balls ) );
+    }
+    if ( joystick->nbuttons > 0 )
+    {
+        joystick->buttons = SDL_calloc( joystick->nbuttons, sizeof( *joystick->buttons ) );
+    }
+    if ( (joystick->naxes > 0 && !joystick->axes) ||
+         (joystick->nhats > 0 && !joystick->hats) ||
+         (joystick->nballs > 0 && !joystick->balls) ||
+         (joystick->nbuttons > 0 && !joystick->buttons) )
+    {
+        SDL_JoystickClose( joystick );
+        SDL_OutOfMemory( );
+        return NULL;
+    }
+    SDL_Lock_EventThread( );
+    i = 0;
+    while ( SDL_joysticks[i] )
+    {
+        ++i;
+    }
+    SDL_joysticks[i] = joystick;
+    SDL_Unlock_EventThread( );
+    return joystick;
 }
 
 /*
@@ -196,20 +181,15 @@ int SDL_JoystickOpened(int device_index)
 	return(opened);
 }
 
-static int ValidJoystick(SDL_Joystick **joystick)
+// A missing handle is invalid even when other joysticks are open.
+static int ValidJoystick( const SDL_Joystick *joystick )
 {
-	int valid;
-
-	if ( *joystick == NULL ) {
-		*joystick = default_joystick;
-	}
-	if ( *joystick == NULL ) {
-		SDL_SetError("Joystick hasn't been opened yet");
-		valid = 0;
-	} else {
-		valid = 1;
-	}
-	return valid;
+    if ( !joystick )
+    {
+        SDL_SetError( "Joystick hasn't been opened yet" );
+        return 0;
+    }
+    return 1;
 }
 
 /*
@@ -217,7 +197,7 @@ static int ValidJoystick(SDL_Joystick **joystick)
  */
 int SDL_JoystickIndex(SDL_Joystick *joystick)
 {
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return(-1);
 	}
 	return(joystick->index);
@@ -228,7 +208,7 @@ int SDL_JoystickIndex(SDL_Joystick *joystick)
  */
 int SDL_JoystickNumAxes(SDL_Joystick *joystick)
 {
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return(-1);
 	}
 	return(joystick->naxes);
@@ -239,7 +219,7 @@ int SDL_JoystickNumAxes(SDL_Joystick *joystick)
  */
 int SDL_JoystickNumHats(SDL_Joystick *joystick)
 {
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return(-1);
 	}
 	return(joystick->nhats);
@@ -250,7 +230,7 @@ int SDL_JoystickNumHats(SDL_Joystick *joystick)
  */
 int SDL_JoystickNumBalls(SDL_Joystick *joystick)
 {
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return(-1);
 	}
 	return(joystick->nballs);
@@ -261,7 +241,7 @@ int SDL_JoystickNumBalls(SDL_Joystick *joystick)
  */
 int SDL_JoystickNumButtons(SDL_Joystick *joystick)
 {
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return(-1);
 	}
 	return(joystick->nbuttons);
@@ -274,7 +254,7 @@ Sint16 SDL_JoystickGetAxis(SDL_Joystick *joystick, int axis)
 {
 	Sint16 state;
 
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return(0);
 	}
 	if ( axis >= 0 && axis < joystick->naxes ) {
@@ -293,7 +273,7 @@ Uint8 SDL_JoystickGetHat(SDL_Joystick *joystick, int hat)
 {
 	Uint8 state;
 
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return(0);
 	}
 	if ( hat >= 0 && hat < joystick->nhats ) {
@@ -312,7 +292,7 @@ int SDL_JoystickGetBall(SDL_Joystick *joystick, int ball, int *dx, int *dy)
 {
 	int retval;
 
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return(-1);
 	}
 
@@ -340,7 +320,7 @@ Uint8 SDL_JoystickGetButton(SDL_Joystick *joystick, int button)
 {
 	Uint8 state;
 
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return(0);
 	}
 	if ( button >= 0 && button < joystick->nbuttons ) {
@@ -359,7 +339,7 @@ void SDL_JoystickClose(SDL_Joystick *joystick)
 {
 	int i;
 
-	if ( ! ValidJoystick(&joystick) ) {
+	if ( ! ValidJoystick( joystick ) ) {
 		return;
 	}
 
@@ -371,9 +351,6 @@ void SDL_JoystickClose(SDL_Joystick *joystick)
 	/* Lock the event queue - prevent joystick polling */
 	SDL_Lock_EventThread();
 
-	if ( joystick == default_joystick ) {
-		default_joystick = NULL;
-	}
 	SDL_SYS_JoystickClose(joystick);
 
 	/* Remove joystick from list */
@@ -431,8 +408,13 @@ void SDL_JoystickQuit(void)
 
 /* These are global for SDL_sysjoystick.c and SDL_events.c */
 
-int SDL_PrivateJoystickAxis(SDL_Joystick *joystick, Uint8 axis, Sint16 value)
+// Reject invalid axis indices before changing state or queuing an event.
+int SDL_PrivateJoystickAxis( SDL_Joystick *joystick, Uint8 axis, Sint16 value )
 {
+    if ( axis >= joystick->naxes )
+    {
+        return 0;
+    }
 	int posted;
 
 	/* Update internal joystick state */
@@ -456,8 +438,13 @@ int SDL_PrivateJoystickAxis(SDL_Joystick *joystick, Uint8 axis, Sint16 value)
 	return(posted);
 }
 
-int SDL_PrivateJoystickHat(SDL_Joystick *joystick, Uint8 hat, Uint8 value)
+// Reject invalid hat indices before changing state or queuing an event.
+int SDL_PrivateJoystickHat( SDL_Joystick *joystick, Uint8 hat, Uint8 value )
 {
+    if ( hat >= joystick->nhats )
+    {
+        return 0;
+    }
 	int posted;
 
 	/* Update internal joystick state */
@@ -481,9 +468,13 @@ int SDL_PrivateJoystickHat(SDL_Joystick *joystick, Uint8 hat, Uint8 value)
 	return(posted);
 }
 
-int SDL_PrivateJoystickBall(SDL_Joystick *joystick, Uint8 ball,
-					Sint16 xrel, Sint16 yrel)
+// Reject invalid ball indices before changing state or queuing an event.
+int SDL_PrivateJoystickBall( SDL_Joystick *joystick, Uint8 ball, Sint16 xrel, Sint16 yrel )
 {
+    if ( ball >= joystick->nballs )
+    {
+        return 0;
+    }
 	int posted;
 
 	/* Update internal mouse state */
@@ -509,8 +500,13 @@ int SDL_PrivateJoystickBall(SDL_Joystick *joystick, Uint8 ball,
 	return(posted);
 }
 
-int SDL_PrivateJoystickButton(SDL_Joystick *joystick, Uint8 button, Uint8 state)
+// Reject invalid button indices before changing state or queuing an event.
+int SDL_PrivateJoystickButton( SDL_Joystick *joystick, Uint8 button, Uint8 state )
 {
+    if ( button >= joystick->nbuttons )
+    {
+        return 0;
+    }
 	int posted;
 #if !SDL_EVENTS_DISABLED
 	SDL_Event event;

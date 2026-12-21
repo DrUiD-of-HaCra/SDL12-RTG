@@ -1,0 +1,7 @@
+mode=opengl
+cycle=0 chip=2032920 fast=124013864 largest=123872000 vram=27363808 vramLargest=27363808 audio=0
+context depth=24 double=0
+8 frames ms=14 swap_ms=4 glError=0
+cycle=1 chip=2032904 fast=123485464 largest=123347456 vram=27363808 vramLargest=27363808 audio=0
+cycle=-1 chip=2032920 fast=124013864 largest=123872000 vram=27363808 vramLargest=27363808 audio=0
+PASS

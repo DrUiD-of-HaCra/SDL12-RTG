@@ -1,0 +1,9 @@
+mode=auto
+cycle=0 chip=2032920 fast=123924880 largest=122876704 vram=27363808 vramLargest=27363808 audio=0
+context depth=24 double=0
+event=1
+event=1
+8 frames ms=6 swap_ms=1 glError=0
+cycle=1 chip=2032904 fast=123396472 largest=122876704 vram=27363808 vramLargest=27363808 audio=0
+cycle=-1 chip=2032920 fast=123792344 largest=122876704 vram=27363808 vramLargest=27363808 audio=0
+PASS

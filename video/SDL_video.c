@@ -928,6 +928,13 @@ SDL_Surface *SDL_DisplayFormatAlpha(SDL_Surface *surface) {
 				rmask = 0xff;
 				bmask = 0xff0000;
 			}
+            else if ( vf->Rmask == 0x0000ff00 && vf->Bmask == 0xff000000 )
+            {
+                amask = 0x000000ff;
+                rmask = 0x0000ff00;
+                gmask = 0x00ff0000;
+                bmask = 0xff000000;
+            }
 			break;
 
 		default:

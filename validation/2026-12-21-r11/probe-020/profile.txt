@@ -1,0 +1,8 @@
+CFG config_description => 200
+Amiga SDL FORK TEST r11 020
+CFG cpu_model => 200
+68020
+CFG fpu_model => 200
+68882
+CFG cachesize => 200
+0

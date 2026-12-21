@@ -353,7 +353,12 @@ static void unlock_display(void)
 // Expose the borrowed Intuition window through the existing 32-bit ABI slot.
 int CGX_GetWMInfo( _THIS, SDL_SysWMinfo *info )
 {
-    if ( !info || info->version.major != SDL_MAJOR_VERSION || !SDL_Window )
+    if ( !info || info->version.major != SDL_MAJOR_VERSION )
+    {
+        SDL_SetError( "SDL_GetWMInfo requires a compatible SDL version" );
+        return -1;
+    }
+    if ( !SDL_Window )
     {
         return 0;
     }

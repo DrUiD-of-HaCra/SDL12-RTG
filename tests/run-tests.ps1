@@ -61,6 +61,7 @@ if ( $Shared )
     $variants += 'shared'
 }
 $probes = [ordered]@{
+    'migration' = 'SDL 1\.2\.15'
     'rtg-modes' = 'RTG modes'
     'yuv' = 'YUV'
     'stretch' = 'stretch'
