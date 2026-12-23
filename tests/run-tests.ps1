@@ -61,6 +61,8 @@ if ( $Shared )
     $variants += 'shared'
 }
 $probes = [ordered]@{
+    'api-macros' = 'API macros'
+    'api-audit' = 'API audit'
     'migration' = 'SDL 1\.2\.15'
     'rtg-modes' = 'RTG modes'
     'yuv' = 'YUV'

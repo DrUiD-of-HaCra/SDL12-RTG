@@ -1,0 +1,4 @@
+Drive uaescsi.device:0
+01  data   00:06.00
+02  audio  00:08.00
+Run cd-player with an audio track number to hear a five-second preview.

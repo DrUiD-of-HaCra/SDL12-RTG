@@ -1,0 +1,6 @@
+mode=opengl
+cycle=0 chip=2032920 fast=124313248 largest=124176264 vram=27363808 vramLargest=27363808 audio=0
+GL unavailable: Cannot open minigl.library (MiniGL 29.1 required)
+error=Cannot open minigl.library (MiniGL 29.1 required)
+cycle=-1 chip=2032920 fast=124181184 largest=124044952 vram=27363808 vramLargest=27363808 audio=0
+FAIL

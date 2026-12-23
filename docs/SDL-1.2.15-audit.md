@@ -1,5 +1,7 @@
 # SDL 1.2.15 a SDL12-RTG
 
+[Audyt funkcjonalny 234 nazw po r11](SDL-API-audit.md)
+
 ## Wynik migracji r11
 
 Nagłówki i SDL_Linked_Version zgłaszają 1.2.15. Biblioteka rezydentna
@@ -22,7 +24,7 @@ Różnica numeru poprawki między 1.2.14 i 1.2.15 nie unieważnia struktury.
 Poniższy audyt opisuje stan sprzed migracji. Zmiany w innych systemach
 operacyjnych pozostają poza zakresem portu. W konfiguracji Amigi nie ma
 HAVE_SIGACTION, więc wśród dwóch wariantów z SDL 1.2.15 obowiązuje ścieżka
-signal. Implementacja CD Audio nadal stanowi odrębne zadanie.
+signal. W r11 brakowało sterownika CD Audio. [Obsługa po r11](CD-Audio.md).
 
 ## Audyt r10
 

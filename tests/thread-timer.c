@@ -142,7 +142,7 @@ static int await_condition( void *data )
     int result = 0;
     while ( !g->permits && !result )
     {
-        result = SDL_CondWaitTimeout( g->cond, g->lock, 1500 );
+        result = SDL_CondWait( g->cond, g->lock );
     }
     if ( !result )
     {

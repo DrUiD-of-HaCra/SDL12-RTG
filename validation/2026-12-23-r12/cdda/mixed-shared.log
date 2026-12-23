@@ -1,0 +1,16 @@
+drives=1
+drive=uaescsi.device:0
+status=1 tracks=2 track=0 frame=0
+id=1 type=4 offset=150 length=450
+id=2 type=0 offset=600 length=600
+id=170 type=0 offset=1200 length=0
+status=2 tracks=2 track=1 frame=84
+status=3 tracks=2 track=1 frame=84
+status=3 tracks=2 track=1 frame=84
+status=2 tracks=2 track=1 frame=154
+status=1 tracks=2 track=0 frame=0
+status=2 tracks=2 track=1 frame=145
+status=1 tracks=2 track=0 frame=0
+eject accepted, subsequent status=1
+PASS close and reopen
+PASS CD audio

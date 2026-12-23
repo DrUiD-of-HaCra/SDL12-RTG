@@ -1,0 +1,18 @@
+PASS format matrix, clipping, empty rectangles, pitches, guards, colorkey
+PASS padded/clipped alpha matrix: surface, key+alpha, pixel alpha
+PASS native click coordinates, modifier mask and window expose
+PASS 816 mixer cases: signed samples, endian order, odd/zero lengths and guards
+PASS SDL/native resizable flags, client geometry and software mode restoration
+PASS 320x200 palette expansions: Flip=1 UpdateRect=1 tiles=1
+PASS RGB565 to BGRX: 65536 colours and offset rows
+PASS 1910 regression cases
+BENCH XRGB-to-RGBX 31.385 ms/blit
+BENCH RGBX-to-XRGB 31.544 ms/blit
+BENCH XRGB-to-BGRX 54.931 ms/blit
+BENCH RGBX-to-XBGR 54.989 ms/blit
+BENCH XRGB-copy 5.407 ms/blit
+BENCH 32-to-565 97.749 ms/blit
+BENCH colorkey-32 54.818 ms/blit
+BENCH per-pixel-alpha 242.432 ms/blit
+BENCH surface-alpha 109.132 ms/blit
+PASS: SDL tests completed

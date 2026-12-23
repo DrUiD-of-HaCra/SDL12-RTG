@@ -57,6 +57,16 @@ foreach ( $kind in $libraries.Keys )
     {
         throw "Migration client build failed: $kind"
     }
+    & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\api-audit.c" @joyFlags @internal $libraries[$kind] -lm -o "$PSScriptRoot\bin\api-audit-$kind"
+    if ( $LASTEXITCODE )
+    {
+        throw "API audit client build failed: $kind"
+    }
+    & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\api-macros.c" @joyFlags $libraries[$kind] -lm -o "$PSScriptRoot\bin\api-macros-$kind"
+    if ( $LASTEXITCODE )
+    {
+        throw "API macro client build failed: $kind"
+    }
     foreach ( $name in @( 'ahi', 'ahi-bench', 'rtg-blit', 'window-updates', 'rtg-modes', 'yuv', 'stretch', 'surface-bench', 'page-flip' ) )
     {
         & "$bin\m68k-amigaos-gcc.exe" "$PSScriptRoot\$name.c" -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H "-I$fork\include" $libraries[$kind] -lm -o "$PSScriptRoot\bin\$name-$kind"

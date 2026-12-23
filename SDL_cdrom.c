@@ -28,6 +28,7 @@ static char rcsid =
 /* This is the CD-audio control API for Simple DirectMedia Layer */
 
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -40,7 +41,14 @@ static char rcsid =
 #endif
 
 static int SDL_cdinitted = 0;
-static SDL_CD *default_cdrom;
+// Keep driver ownership private without changing the public SDL_CD layout.
+typedef struct CDHandle
+{
+    SDL_CD drive;
+    struct CDHandle *next;
+} CDHandle;
+
+static CDHandle *handles;
 
 /* The system level CD-ROM control functions */
 struct CDcaps SDL_CDcaps = {
@@ -66,27 +74,31 @@ int SDL_CDROMInit(void)
 	if ( retval == 0 ) {
 		SDL_cdinitted = 1;
 	}
-	default_cdrom = NULL;
 	return(retval);
 }
 
-/* Check to see if the CD-ROM subsystem has been initialized */
-static int CheckInit(int check_cdrom, SDL_CD **cdrom)
+// Resolve a default handle and reject foreign handles before touching driver state.
+static int CheckInit( int check_cdrom, SDL_CD **cdrom )
 {
-	int okay;
-
-	okay = SDL_cdinitted;
-	if ( check_cdrom && (*cdrom == NULL) ) {
-		*cdrom = default_cdrom;
-		if ( *cdrom == NULL ) {
-			SDL_SetError("CD-ROM not opened");
-			okay = 0;
-		}
-	}
-	if ( ! SDL_cdinitted ) {
-		SDL_SetError("CD-ROM subsystem not initialized");
-	}
-	return(okay);
+    if ( !SDL_cdinitted )
+    {
+        SDL_SetError( "CD-ROM subsystem not initialized" );
+        return 0;
+    }
+    if ( !check_cdrom )
+    {
+        return 1;
+    }
+    for ( CDHandle *it = handles; it; it = it->next )
+    {
+        if ( !*cdrom || *cdrom == &it->drive )
+        {
+            *cdrom = &it->drive;
+            return 1;
+        }
+    }
+    SDL_SetError( "CD-ROM not opened" );
+    return 0;
 }
 
 int SDL_CDNumDrives(void)
@@ -97,254 +109,331 @@ int SDL_CDNumDrives(void)
 	return(SDL_numcds);
 }
 
-const char *SDL_CDName(int drive)
+// Look up the name of a detected drive.
+const char *SDL_CDName( int drive )
 {
-	if ( ! CheckInit(0, NULL) ) {
-		return(NULL);
-	}
-	if ( drive >= SDL_numcds ) {
-		SDL_SetError("Invalid CD-ROM drive index");
-		return(NULL);
-	}
-	if ( SDL_CDcaps.Name ) {
-		return(SDL_CDcaps.Name(drive));
-	} else {
-		return("");
-	}
+    if ( !CheckInit( 0, NULL ) )
+    {
+        return NULL;
+    }
+    if ( drive < 0 || drive >= SDL_numcds )
+    {
+        SDL_SetError( "Invalid CD-ROM drive index" );
+        return NULL;
+    }
+    if ( SDL_CDcaps.Name )
+    {
+        return SDL_CDcaps.Name( drive );
+    }
+    else
+    {
+        return "";
+    }
 }
 
-SDL_CD *SDL_CDOpen(int drive)
+// Open a detected drive and make it the default.
+SDL_CD *SDL_CDOpen( int drive )
 {
-	struct SDL_CD *cdrom;
-
-	if ( ! CheckInit(0, NULL) ) {
-		return(NULL);
-	}
-	if ( drive >= SDL_numcds ) {
-		SDL_SetError("Invalid CD-ROM drive index");
-		return(NULL);
-	}
-	cdrom = (SDL_CD *)malloc(sizeof(*cdrom));
-	if ( cdrom == NULL ) {
-		SDL_OutOfMemory();
-		return(NULL);
-	}
-	memset(cdrom, 0, sizeof(*cdrom));
-	cdrom->id = SDL_CDcaps.Open(drive);
-	if ( cdrom->id < 0 ) {
-		free(cdrom);
-		return(NULL);
-	}
-	default_cdrom = cdrom;
-	return(cdrom);
+    if ( !CheckInit( 0, NULL ) )
+    {
+        return NULL;
+    }
+    if ( drive < 0 || drive >= SDL_numcds )
+    {
+        SDL_SetError( "Invalid CD-ROM drive index" );
+        return NULL;
+    }
+    CDHandle *handle = calloc( 1, sizeof( *handle ) );
+    if ( !handle )
+    {
+        SDL_OutOfMemory( );
+        return NULL;
+    }
+    SDL_CD *cdrom = &handle->drive;
+    cdrom->id = SDL_CDcaps.Open( drive );
+    if ( cdrom->id < 0 )
+    {
+        free( handle );
+        return NULL;
+    }
+    handle->next = handles;
+    handles = handle;
+    return cdrom;
 }
 
-CDstatus SDL_CDStatus(SDL_CD *cdrom)
+// Refresh the track table and locate the current frame.
+CDstatus SDL_CDStatus( SDL_CD *cdrom )
 {
-	CDstatus status;
-	int i;
-	Uint32 position;
+    CDstatus status;
+    int i = 0;
+    Uint32 position;
 
-	/* Check if the CD-ROM subsystem has been initialized */
-	if ( ! CheckInit(1, &cdrom) ) {
-		return(CD_ERROR);
-	}
+    if ( !CheckInit( 1, &cdrom ) )
+    {
+        return CD_ERROR;
+    }
 
-	/* Get the current status of the drive */
-	cdrom->numtracks = 0;
-	cdrom->cur_track = 0;
-	cdrom->cur_frame = 0;
-	status = SDL_CDcaps.Status(cdrom, &i);
-	position = (Uint32)i;
-	cdrom->status = status;
+    /* Get the current status of the drive */
+    cdrom->numtracks = 0;
+    cdrom->cur_track = 0;
+    cdrom->cur_frame = 0;
+    status = SDL_CDcaps.Status( cdrom, &i );
+    position = ( Uint32 )i;
+    cdrom->status = status;
 
-	/* Get the table of contents, if there's a CD available */
-	if ( CD_INDRIVE(status) ) {
-		if ( SDL_CDcaps.GetTOC(cdrom) < 0 ) {
-			status = CD_ERROR;
-		}
-		/* If the drive is playing, get current play position */
-		if ( (status == CD_PLAYING) || (status == CD_PAUSED) ) {
-			for ( i=1; cdrom->track[i].offset <= position; ++i ) {
-				/* Keep looking */;
-			}
+    /* Get the table of contents, if there's a CD available */
+    if ( CD_INDRIVE(status) )
+    {
+        if ( SDL_CDcaps.GetTOC( cdrom ) < 0 || cdrom->numtracks < 1 ||
+             cdrom->numtracks > SDL_MAX_TRACKS )
+        {
+            cdrom->numtracks = 0;
+            cdrom->status = CD_ERROR;
+            return CD_ERROR;
+        }
+        /* If the drive is playing, get current play position */
+        if ( (status == CD_PLAYING) || (status == CD_PAUSED) )
+        {
+            if ( position < cdrom->track[0].offset ||
+                 position >= cdrom->track[cdrom->numtracks].offset )
+            {
+                SDL_SetError( "CD position outside track table" );
+                cdrom->status = CD_ERROR;
+                return CD_ERROR;
+            }
+            for ( i = 1; i < cdrom->numtracks && cdrom->track[i].offset <= position; ++i )
+            {
+                /* Find the last track starting at or before this frame. */
+            }
 #ifdef DEBUG_CDROM
   fprintf(stderr, "Current position: %d, track = %d (offset is %d)\n",
-				position, i-1, cdrom->track[i-1].offset);
+                position, i-1, cdrom->track[i-1].offset);
 #endif
-			cdrom->cur_track = i-1;
-			position -= cdrom->track[cdrom->cur_track].offset;
-			cdrom->cur_frame = position;
-		}
-	}
-	return(status);
+            cdrom->cur_track = i - 1;
+            position -= cdrom->track[cdrom->cur_track].offset;
+            cdrom->cur_frame = position;
+        }
+    }
+    return status;
 }
 
-int SDL_CDPlayTracks(SDL_CD *cdrom,
-			int strack, int sframe, int ntracks, int nframes)
+// Convert a track selection to an absolute frame range.
+int SDL_CDPlayTracks( SDL_CD *cdrom, int strack, int sframe, int ntracks, int nframes )
 {
-	int etrack, eframe;
-	int start, length;
+    int etrack, eframe;
+    int start, length;
 
-	/* Check if the CD-ROM subsystem has been initialized */
-	if ( ! CheckInit(1, &cdrom) ) {
-		return(CD_ERROR);
-	}
+    if ( !CheckInit( 1, &cdrom ) )
+    {
+        return CD_ERROR;
+    }
 
-	/* Determine the starting and ending tracks */
-	if ( (strack < 0) || (strack >= cdrom->numtracks) ) {
-		SDL_SetError("Invalid starting track");
-		return(CD_ERROR);
-	}
-	if ( ! ntracks && ! nframes ) {
-		etrack = cdrom->numtracks;
-		eframe = 0;
-	} else {
-		etrack = strack+ntracks;
-		if ( etrack == strack ) {
-			eframe = sframe + nframes;
-		} else {
-			eframe = nframes;
-		}
-	}
-	if ( etrack > cdrom->numtracks ) {
-		SDL_SetError("Invalid play length");
-		return(CD_ERROR);
-	}
+    /* Determine the starting and ending tracks */
+    if ( strack < 0 || strack >= cdrom->numtracks || cdrom->numtracks > SDL_MAX_TRACKS )
+    {
+        SDL_SetError( "Invalid starting track" );
+        return CD_ERROR;
+    }
+    if ( sframe < 0 || ntracks < 0 || ntracks > cdrom->numtracks - strack ||
+         nframes < 0 || nframes > INT_MAX - sframe )
+    {
+        SDL_SetError( "Invalid CD play range" );
+        return CD_ERROR;
+    }
+    if ( !ntracks && !nframes )
+    {
+        etrack = cdrom->numtracks;
+        eframe = 0;
+    }
+    else
+    {
+        etrack = strack + ntracks;
+        if ( etrack == strack )
+        {
+            eframe = sframe + nframes;
+        }
+        else
+        {
+            eframe = nframes;
+        }
+    }
 
-	/* Skip data tracks and verify frame offsets */
-	while ( (strack <= etrack) &&
-			(cdrom->track[strack].type == SDL_DATA_TRACK) ) {
-		++strack;
-	}
-	if ( sframe >= (int)cdrom->track[strack].length ) {
-		SDL_SetError("Invalid starting frame for track %d", strack);
-		return(CD_ERROR);
-	}
-	while ( (etrack > strack) &&
-			(cdrom->track[etrack-1].type == SDL_DATA_TRACK) ) {
-		--etrack;
-	}
-	if ( eframe > (int)cdrom->track[etrack].length ) {
-		SDL_SetError("Invalid ending frame for track %d", etrack);
-		return(CD_ERROR);
-	}
+    /* Skip data tracks and verify frame offsets */
+    while ( strack < cdrom->numtracks && (strack <= etrack) &&
+            (cdrom->track[strack].type == SDL_DATA_TRACK) )
+    {
+        ++strack;
+    }
+    if ( strack >= cdrom->numtracks || strack > etrack ||
+         sframe >= ( int )cdrom->track[strack].length )
+    {
+        SDL_SetError( "Invalid starting frame for track %d", strack );
+        return CD_ERROR;
+    }
+    while ( (etrack > strack) &&
+            (cdrom->track[etrack-1].type == SDL_DATA_TRACK) )
+    {
+        --etrack;
+    }
+    if ( eframe > ( int )cdrom->track[etrack].length )
+    {
+        SDL_SetError( "Invalid ending frame for track %d", etrack );
+        return CD_ERROR;
+    }
 
-	/* Determine start frame and play length */
-	start = (cdrom->track[strack].offset+sframe);
-	length = (cdrom->track[etrack].offset+eframe)-start;
+    /* Determine start frame and play length */
+    start = (cdrom->track[strack].offset+sframe);
+    length = (cdrom->track[etrack].offset+eframe)-start;
 #ifdef CLIP_FRAMES
-	/* I've never seen this necessary, but xmcd does it.. */
-	length -= CLIP_FRAMES;	/* CLIP_FRAMES == 10 */
+    /* I've never seen this necessary, but xmcd does it.. */
+    length -= CLIP_FRAMES;  /* CLIP_FRAMES == 10 */
 #endif
-	if ( length < 0 ) {
-		return(0);
-	}
+    if ( length < 0 )
+    {
+        return 0;
+    }
 
-	/* Play! */
+    /* Play! */
 #ifdef DEBUG_CDROM
   fprintf(stderr, "Playing %d frames at offset %d\n", length, start);
 #endif
-	return(SDL_CDcaps.Play(cdrom, start, length));
+    return SDL_CDcaps.Play( cdrom, start, length );
 }
 
-int SDL_CDPlay(SDL_CD *cdrom, int sframe, int length)
+// Pass a bounded frame range to the driver.
+int SDL_CDPlay( SDL_CD *cdrom, int sframe, int length )
 {
-	/* Check if the CD-ROM subsystem has been initialized */
-	if ( ! CheckInit(1, &cdrom) ) {
-		return(CD_ERROR);
-	}
+    if ( !CheckInit( 1, &cdrom ) )
+    {
+        return CD_ERROR;
+    }
 
-	return(SDL_CDcaps.Play(cdrom, sframe, length));
+    if ( sframe < 0 || length < 0 || length > INT_MAX - sframe )
+    {
+        SDL_SetError( "Invalid CD frame range" );
+        return CD_ERROR;
+    }
+    return SDL_CDcaps.Play( cdrom, sframe, length );
 }
 
-int SDL_CDPause(SDL_CD *cdrom)
+// Pause playback and propagate device errors.
+int SDL_CDPause( SDL_CD *cdrom )
 {
-	CDstatus status;
-	int retval;
+    CDstatus status;
+    int retval;
 
-	/* Check if the CD-ROM subsystem has been initialized */
-	if ( ! CheckInit(1, &cdrom) ) {
-		return(CD_ERROR);
-	}
+    if ( !CheckInit( 1, &cdrom ) )
+    {
+        return CD_ERROR;
+    }
 
-	status = SDL_CDcaps.Status(cdrom, NULL);
-	switch (status) {
-		case CD_PLAYING:
-			retval = SDL_CDcaps.Pause(cdrom);
-			break;
-		default:
-			retval = 0;
-			break;
-	}
-	return(retval);
+    status = SDL_CDcaps.Status( cdrom, NULL );
+    switch ( status )
+    {
+        case CD_ERROR:
+            return CD_ERROR;
+        case CD_PLAYING:
+            retval = SDL_CDcaps.Pause( cdrom );
+            break;
+        default:
+            retval = 0;
+            break;
+    }
+    return retval;
 }
 
-int SDL_CDResume(SDL_CD *cdrom)
+// Resume a paused disc and propagate device errors.
+int SDL_CDResume( SDL_CD *cdrom )
 {
-	CDstatus status;
-	int retval;
+    CDstatus status;
+    int retval;
 
-	/* Check if the CD-ROM subsystem has been initialized */
-	if ( ! CheckInit(1, &cdrom) ) {
-		return(CD_ERROR);
-	}
+    if ( !CheckInit( 1, &cdrom ) )
+    {
+        return CD_ERROR;
+    }
 
-	status = SDL_CDcaps.Status(cdrom, NULL);
-	switch (status) {
-		case CD_PAUSED:
-			retval = SDL_CDcaps.Resume(cdrom);
-		default:
-			retval = 0;
-			break;
-	}
-	return(retval);
+    status = SDL_CDcaps.Status( cdrom, NULL );
+    switch ( status )
+    {
+        case CD_ERROR:
+            return CD_ERROR;
+        case CD_PAUSED:
+            retval = SDL_CDcaps.Resume( cdrom );
+            break;
+        default:
+            retval = 0;
+            break;
+    }
+    return retval;
 }
 
-int SDL_CDStop(SDL_CD *cdrom)
+// Stop active or paused playback.
+int SDL_CDStop( SDL_CD *cdrom )
 {
-	CDstatus status;
-	int retval;
+    CDstatus status;
+    int retval;
 
-	/* Check if the CD-ROM subsystem has been initialized */
-	if ( ! CheckInit(1, &cdrom) ) {
-		return(CD_ERROR);
-	}
+    if ( !CheckInit( 1, &cdrom ) )
+    {
+        return CD_ERROR;
+    }
 
-	status = SDL_CDcaps.Status(cdrom, NULL);
-	switch (status) {
-		case CD_PLAYING:
-		case CD_PAUSED:
-			retval = SDL_CDcaps.Stop(cdrom);
-		default:
-			retval = 0;
-			break;
-	}
-	return(retval);
+    status = SDL_CDcaps.Status( cdrom, NULL );
+    switch ( status )
+    {
+        case CD_ERROR:
+            return CD_ERROR;
+        case CD_PLAYING:
+        case CD_PAUSED:
+            retval = SDL_CDcaps.Stop( cdrom );
+            break;
+        default:
+            retval = 0;
+            break;
+    }
+    return retval;
 }
 
-int SDL_CDEject(SDL_CD *cdrom)
+// Ask the driver to eject the disc.
+int SDL_CDEject( SDL_CD *cdrom )
 {
-	/* Check if the CD-ROM subsystem has been initialized */
-	if ( ! CheckInit(1, &cdrom) ) {
-		return(CD_ERROR);
-	}
-	return(SDL_CDcaps.Eject(cdrom));
+    if ( !CheckInit( 1, &cdrom ) )
+    {
+        return CD_ERROR;
+    }
+    return SDL_CDcaps.Eject( cdrom );
 }
 
-void SDL_CDClose(SDL_CD *cdrom)
+// Release a handle without invalidating a different default drive.
+void SDL_CDClose( SDL_CD *cdrom )
 {
-	/* Check if the CD-ROM subsystem has been initialized */
-	if ( ! CheckInit(1, &cdrom) ) {
-		return;
-	}
-	SDL_CDcaps.Close(cdrom);
-	free(cdrom);
-	default_cdrom = NULL;
+    if ( !CheckInit( 1, &cdrom ) )
+    {
+        return;
+    }
+    CDHandle **link = &handles;
+    while ( *link && &(*link)->drive != cdrom )
+    {
+        link = &(*link)->next;
+    }
+    if ( *link )
+    {
+        CDHandle *handle = *link;
+        *link = handle->next;
+        SDL_CDcaps.Close( cdrom );
+        free( handle );
+    }
 }
 
-void SDL_CDROMQuit(void)
+// Balance all outstanding opens before shutting down the device.
+void SDL_CDROMQuit( void )
 {
-	SDL_SYS_CDQuit();
-	SDL_cdinitted = 0;
+    while ( handles )
+    {
+        SDL_CDClose( &handles->drive );
+    }
+    SDL_SYS_CDQuit( );
+    SDL_numcds = 0;
+    SDL_cdinitted = 0;
 }

@@ -4,6 +4,7 @@ Each C file builds into a standalone AmigaShell program for a 68020 with FPU and
 
 | Program | What to try |
 |---|---|
+| [cd-player](cd-player.c) | List the disc with `cd-player`. Use `cd-player 2` for a five-second preview of track 2. [Drive setup](../docs/CD-Audio.md). |
 | [hw-sprites](hw-sprites.c) | Watch a wave of 32 robots in a window. Use `--full` for a single-buffered hardware screen or `--double` to request two fullscreen pages. |
 | [yuv-play](yuv-play.c) | Watch moving colour bars for 100 frames or supply a raw I420 file. SDL doubles the frame size for display. |
 | [update-tiles](update-tiles.c) | Watch a diagonal band move across a checkerboard for four seconds. The program sends the changed cells to SDL_UpdateRects once per frame. |

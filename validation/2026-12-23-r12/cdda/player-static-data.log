@@ -1,0 +1,4 @@
+Drive uaescsi.device:0
+01  data   00:06.00
+02  audio  00:08.00
+Choose an audio track from the list.

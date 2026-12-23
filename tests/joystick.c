@@ -129,6 +129,10 @@ static int test_ports( int inject, int cd32 )
     {
         SDL_Joystick *stick = SDL_JoystickOpen( i );
         if ( !stick || SDL_JoystickIndex( stick ) != i || SDL_JoystickNumAxes( stick ) != 2 ||
+             SDL_JoystickNumBalls( stick ) || SDL_JoystickNumHats( stick ) ||
+             SDL_JoystickGetBall( stick, 0, NULL, NULL ) != -1 ||
+             SDL_JoystickGetHat( stick, 0 ) != SDL_HAT_CENTERED ||
+             SDL_JoystickEventState( SDL_QUERY ) != SDL_ENABLE ||
              SDL_JoystickOpen( i ) != stick )
         {
             return 0;

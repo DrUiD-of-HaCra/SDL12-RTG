@@ -1,10 +1,20 @@
 ## SDL12-RTG for classic AmigaOS
 
-Build and run the [fifteen AmigaShell examples](examples/README.md) to try fullscreen page flipping, YUV playback, partial window updates, sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
+Build and run the [sixteen AmigaShell examples](examples/README.md) to try fullscreen page flipping, YUV playback, partial window updates, sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.15-r11/README.txt) and [shared](release/1.2.15-shared-r11/README.txt) installation instructions.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.15-r12/README.txt) and [shared](release/1.2.15-shared-r12/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r11](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-r11) · [Shared r11](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-shared-r11)
+[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r12](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-r12) · [Shared r12](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-shared-r12)
+
+### SDL 1.2.15-RTG r12
+
+**My next project is SDL 2.0 for the Amiga!**
+
+- [cd-player](examples/cd-player.c) lists tracks and previews five seconds of an audio track.
+- SDL12RTG.library 1.13 keeps the r11 vector table.
+- The [WinUAE tests](validation/2026-12-23-r12/README.txt) cover empty, audio and mixed discs.
+- [CD Audio](docs/CD-Audio.md) supports one configurable MMC drive through HD_SCSICMD.
+- The [public API audit](docs/SDL-API-audit.md) covers the static and shared builds.
 
 ### SDL 1.2.15-RTG r11
 
@@ -30,7 +40,7 @@ Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open th
 - The CGX driver opens MiniGL on demand for SDL_OPENGL. The same executable can use software video without any 3D libraries.
 - SDL_GL_GetProcAddress exposes 31 OpenGL functions with the client stack ABI. The optional libGL.a caches those addresses after SDL_MiniGL_Bind().
 - SDL12RTG.library 1.10 adds the backend without changing the existing vector table.
-- The [MiniGL example](tests/minigl.c) tests a textured scene, depth, alpha and input in a native SDL window. See the [build instructions](release/1.2.15-r11/README.txt).
+- The [MiniGL example](tests/minigl.c) tests a textured scene, depth, alpha and input in a native SDL window. See the [build instructions](release/1.2.15-r12/README.txt).
 - The [RGB test](tests/minigl-swap.c) shows one frame of presentation latency with QuarkTex NG 1.2 beta 2. See the [release checks](https://github.com/DrUiD-of-HaCra/SDL12-RTG/tree/1.2.14-r9/validation/2026-12-21-r9).
 
 ### Changes in r8
