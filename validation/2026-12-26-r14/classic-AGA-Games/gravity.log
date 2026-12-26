@@ -1,0 +1,5 @@
+320x200 pages=1 pitch=320 frames=48 ms=247 digest=c8263905 ok=1
+320x200 pages=2 pitch=320 frames=48 ms=952 digest=c8263905 ok=1
+640x400 pages=1 pitch=640 frames=48 ms=1077 digest=b97db905 ok=1
+640x400 pages=2 pitch=640 frames=48 ms=1333 digest=b97db905 ok=1
+PASS AGA game

@@ -1,4 +1,4 @@
-param ( [switch]$SoftFloat )
+param ( [switch]$SoftFloat, [switch]$AMMX )
 $ErrorActionPreference = 'Stop'
 $fork = Split-Path $PSScriptRoot -Parent
 $dev = Join-Path (Split-Path (Split-Path $fork -Parent) -Parent) 'dev'
@@ -10,7 +10,15 @@ if ( $SoftFloat )
     $target += '-soft'
     $float = 'soft'
 }
+if ( $AMMX )
+{
+    $target += '-ammx'
+}
 $output = "$PSScriptRoot\bin\classic-$float"
+if ( $AMMX )
+{
+    $output += '-ammx'
+}
 New-Item -ItemType Directory -Force $output | Out-Null
 $flags = @( '-mcpu=68020', "-m$float-float", '-mcrt=nix20', '-std=gnu99', '-O2',
             '-D_HAVE_STDINT_H', "-I$fork\include", "-I$fork\include\SDL" )

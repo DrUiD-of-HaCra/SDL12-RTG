@@ -6,6 +6,7 @@
 #include <cybergraphx/cybergraphics.h>
 #include <intuition/intuition.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // Time RAM, RTG submission and a whole copy/present loop independently.
@@ -31,6 +32,73 @@ static int measure( SDL_Surface *src, SDL_Surface *screen, int operation )
     while ( elapsed < 400 );
     printf( "%s frames=%d ms=%lu\n", names[operation], frames, (unsigned long)elapsed );
     return 1;
+}
+
+// Check the copy threshold, vector tails and unaligned starts.
+static int check_copy( void )
+{
+    const int widths[] = { 31, 32, 33, 39, 40, 65, 257 };
+    Uint8 input[1104], output[1104];
+    Uint8 *src = input + 16 - ((ULONG)input & 7);
+    Uint8 *dst = output + 16 - ((ULONG)output & 7);
+    for ( int i = 0; i < sizeof( input ); ++i )
+    {
+        input[i] = (i * 73 + i / 17) & 255;
+    }
+    for ( int i = 0; i < SDL_arraysize( widths ); ++i )
+    {
+        int bytes = widths[i] * 4;
+        for ( int offset = 0; offset <= 4; offset += 4 )
+        {
+            memset( output, 0xa5, sizeof( output ) );
+            SDL_Surface *a = SDL_CreateRGBSurfaceFrom( src + offset, widths[i], 1, 32, bytes,
+                                                       0xff0000, 0xff00, 0xff, 0 );
+            SDL_Surface *b = SDL_CreateRGBSurfaceFrom( dst + offset, widths[i], 1, 32, bytes,
+                                                       0xff0000, 0xff00, 0xff, 0 );
+            int ok = a && b && !SDL_BlitSurface( a, NULL, b, NULL );
+            SDL_FreeSurface( a );
+            SDL_FreeSurface( b );
+            int first = dst + offset - output;
+            for ( int k = 0; k < sizeof( output ); ++k )
+            {
+                Uint8 expected = k >= first && k < first + bytes ? src[offset+k-first] : 0xa5;
+                if ( !ok || output[k] != expected )
+                {
+                    printf( "FAIL copy width=%d offset=%d byte=%d\n", widths[i], offset, k );
+                    return 0;
+                }
+            }
+        }
+    }
+    puts( "PASS 14 packed copies with guards" );
+    return 1;
+}
+
+// Use an aligned and deterministic payload for board-to-board comparisons.
+static int measure_aligned( void )
+{
+    const int bytes = 320 * 200 * 4;
+    Uint8 *input = malloc( bytes + 8 );
+    Uint8 *output = malloc( bytes + 8 );
+    int ok = 0;
+    if ( input && output )
+    {
+        Uint8 *src = input + (-(ULONG)input & 7);
+        Uint8 *dst = output + (-(ULONG)output & 7);
+        for ( int i = 0; i < bytes; ++i )
+        {
+            src[i] = (i * 29 + i / 11) & 255;
+        }
+        SDL_Surface *a = SDL_CreateRGBSurfaceFrom( src, 320, 200, 32, 1280, 0xff0000, 0xff00, 0xff, 0 );
+        SDL_Surface *b = SDL_CreateRGBSurfaceFrom( dst, 320, 200, 32, 1280, 0xff0000, 0xff00, 0xff, 0 );
+        printf( "aligned 320x200x32 attn080=%d\n", !!(SysBase->AttnFlags & (1UL<<10)) );
+        ok = a && b && measure( a, b, 0 ) && !memcmp( src, dst, bytes );
+        SDL_FreeSurface( a );
+        SDL_FreeSurface( b );
+    }
+    free( output );
+    free( input );
+    return ok;
 }
 
 // Check the submitted colour and borders on the actual RTG bitmap.
@@ -91,7 +159,8 @@ int main( int argc, char **argv )
     SDL_AudioCVT cvt;
     int ok = cgx && SDL_Init( SDL_INIT_VIDEO | SDL_INIT_TIMER ) == 0 &&
              SDL_BuildAudioCVT( &cvt, AUDIO_U8, 1, 11025, AUDIO_U8, 1, 22050 ) == 1 &&
-             cvt.len_ratio == 2.0 && probe( cgx, 16 ) && probe( cgx, 32 );
+             cvt.len_ratio == 2.0 && probe( cgx, 16 ) && probe( cgx, 32 ) &&
+             check_copy( ) && measure_aligned( );
     if ( !ok )
     {
         printf( "FAIL accelerator %s\n", SDL_GetError( ) );

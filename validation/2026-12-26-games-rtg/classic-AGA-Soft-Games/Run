@@ -1,0 +1,7 @@
+FailAt 21
+Stack 1048576
+CD Projects:SDL12-RTG/tests
+Set SDL_VIDEODRIVER AGA
+bin/aga-games-soft/snake >results/classic-AGA-Soft-Games/snake.log
+bin/aga-games-soft/gravity >results/classic-AGA-Soft-Games/gravity.log
+Echo DONE >results/classic-AGA-Soft-Games/finished.txt

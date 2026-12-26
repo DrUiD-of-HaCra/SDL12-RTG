@@ -7,7 +7,28 @@ They do not require installation of SDL12RTG.library.
 
 Select Soft for 68020 or newer without an FPU, including unknown boards.
 Select FPU for a 68020 or newer with a working FPU.
-Both use ordinary 68k instructions without AMMX.
+The top-level Soft and FPU drawers use ordinary 68k instructions.
+For PiStorm, use those versions. No Emu68 extension is required.
+
+Optional Vampire AMMX build
+---------------------------
+The Accelerators ZIP also includes AMMX/Soft and AMMX/FPU. Use those
+only on AC68080 systems with AMMX. Start with the top-level version
+and repeat the same test from the matching AMMX drawer. Keep the two
+shared libraries separate. The static probes require no installation.
+
+  Stack 1048576
+  Set SDL_VIDEODRIVER CGX
+  accelerator-static >RAM:standard.log
+  Unset SDL_VIDEODRIVER
+
+Repeat in the matching AMMX drawer and save to RAM:ammx.log. Report
+the core version and AttnFlags. The AMMX build uses vector copies only
+with CPU flag bit 10, eight-byte aligned input and output and packed
+spans of at least 128 bytes. The last aligned RAM test always supplies
+aligned buffers. If attn080=0, the 68k fallback was used. The test
+checks 14 copies including guarded boundaries, tails and misalignment.
+WinUAE measurements do not establish native AMMX performance.
 
 PiStorm / Emu68 and Vampire / ApolloOS with RTG
 ----------------------------------------------
@@ -47,15 +68,28 @@ In the appropriate drawer run
   aga-static >RAM:aga.log
   Unset SDL_VIDEODRIVER
 
-Full frames on an unobstructed AGA screen use Mikael Kalms' public
-domain bitmap converter with a width divisible by 32 and packed rows.
-Use Set SDL_AMIGA_C2P system before starting a program to force system
-conversion. Unset SDL_AMIGA_C2P restores the default on next launch.
+Run aga-static again with each setting to compare presentation times.
+Use separate logs and keep the same screen standard and CPU settings.
+
+  Set SDL_VIDEODRIVER AGA
+  Set SDL_AMIGA_C2P bm_040
+  aga-static >RAM:aga040.log
+  Set SDL_AMIGA_C2P system
+  aga-static >RAM:agasys.log
+  Unset SDL_AMIGA_C2P
+  Unset SDL_VIDEODRIVER
+
+The default converter is Mikael Kalms' public domain bitmap routine.
+The optional bm_040 variant uses bounded prefetch on 68040/060. Earlier
+CPUs keep the default. Divide ms by calls for each update measurement.
+The page checks include filling, reading pixels and waiting for display.
+Report CPU, clock, board, cache, Chip and Fast RAM, OS and PAL or NTSC.
 
 The test opens private 8-plane screens. It checks palette and pixel
-readback, overlapping windows, mode changes and shutdown. AGA currently
-uses software surfaces and requires SDL_FULLSCREEN. No MiniGL,
-windowed mode or hardware page flipping is provided by this driver.
+readback, partial updates, overlapping windows, mode changes, two
+alternating pages and shutdown. It requires enough Chip RAM for the
+two pages and enough RAM for two chunky buffers. AGA requires fullscreen.
+MiniGL and windowed mode require RTG.
 
 Shared clients
 --------------
@@ -73,6 +107,8 @@ vasmm68k_mot, GNU Make and Git for Windows from the Source drawer.
   Build.cmd -Shared
   Build.cmd -SoftFloat
   Build.cmd -SoftFloat -Shared
+
+For the optional vector libraries add -AMMX to each build command.
 
 Compile the supplied C probes with m68k-amigaos-gcc -O2 -std=gnu99
 -mcpu=68020 -mcrt=nix20 -D_HAVE_STDINT_H -Iinclude -Iinclude/SDL

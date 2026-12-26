@@ -154,8 +154,11 @@ struct SDL_PrivateVideoData {
 	struct Library *picasso96;
 	ULONG native_rgb_format;
     struct MsgPort *swap_port;
+
+    int swap_pending;
     int front_page;
-    int aga_system_c2p;
+    enum { AGA_KALMS, AGA_SYSTEM, AGA_KALMS040 } aga_c2p;
+    void *aga_front_pixels;
 };
 
 /* Old variable names */
@@ -213,6 +216,21 @@ extern unsigned long _sdl_windowaddr;
 
 // Allocate the shared Intuition input and window state.
 SDL_VideoDevice *Amiga_CreateDevice( void );
+
+// Allocate the two native Intuition screen buffers.
+int SDL_AmigaAllocPages( _THIS );
+
+// Wait for permission to write or, when requested, for both swap replies.
+void SDL_AmigaWaitPages( _THIS, int both );
+
+// Submit a swap after the previous display has been confirmed.
+int SDL_AmigaQueuePages( _THIS );
+
+// Swap and wait until the former front page is safe to write.
+int SDL_AmigaSwapPages( _THIS );
+
+// Release the native screen buffers and their reply port.
+void SDL_AmigaReleasePages( _THIS );
 
 struct private_hwdata {
 	struct BitMap *bmap;

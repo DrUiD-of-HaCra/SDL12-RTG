@@ -2417,21 +2417,42 @@ static const struct blit_table normal_blit_1[] = {
 
 #if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
 
-// Expand RGB565 into native BGRX with the zero-filled low bits of BlitNtoN.
+// Split the big-endian RGB565 pixel at its byte boundary. Keep BGRX low bits zero.
+#define SDL_565_HI( v ) ( (((v)&0xf8UL)<<8) | (((v)&7UL)<<21) )
+#define SDL_565_LO( v ) ( (((v)&31UL)<<27) | (((v)&0xe0UL)<<13) )
+#define SDL_565_ROW( op, n ) \
+    op( (n)+0 ), op( (n)+1 ), op( (n)+2 ), op( (n)+3 ), \
+    op( (n)+4 ), op( (n)+5 ), op( (n)+6 ), op( (n)+7 ), \
+    op( (n)+8 ), op( (n)+9 ), op( (n)+10 ), op( (n)+11 ), \
+    op( (n)+12 ), op( (n)+13 ), op( (n)+14 ), op( (n)+15 )
+#define SDL_565_TABLE( op ) { \
+    SDL_565_ROW( op, 0 ), SDL_565_ROW( op, 16 ), SDL_565_ROW( op, 32 ), SDL_565_ROW( op, 48 ), \
+    SDL_565_ROW( op, 64 ), SDL_565_ROW( op, 80 ), SDL_565_ROW( op, 96 ), SDL_565_ROW( op, 112 ), \
+    SDL_565_ROW( op, 128 ), SDL_565_ROW( op, 144 ), SDL_565_ROW( op, 160 ), SDL_565_ROW( op, 176 ), \
+    SDL_565_ROW( op, 192 ), SDL_565_ROW( op, 208 ), SDL_565_ROW( op, 224 ), SDL_565_ROW( op, 240 ) \
+}
+
+static const Uint32 bgrx_high[256] = SDL_565_TABLE( SDL_565_HI );
+static const Uint32 bgrx_low[256] = SDL_565_TABLE( SDL_565_LO );
+
+#undef SDL_565_HI
+#undef SDL_565_LO
+#undef SDL_565_ROW
+#undef SDL_565_TABLE
+
+// Expand RGB565 through two small read-only tables, including odd-width rows.
 static void Blit_RGB565_BGRX( SDL_BlitInfo *info )
 {
     const Uint8 *srcrow = info->s_pixels;
     Uint8 *dstrow = info->d_pixels;
-    int y;
-    for ( y = 0; y < info->d_height; ++y )
+    for ( int y = 0; y < info->d_height; ++y )
     {
-        const Uint16 *src = (const Uint16 *)srcrow;
+        const Uint8 *src = srcrow;
         Uint32 *dst = (Uint32 *)dstrow;
-        int x;
-        for ( x = 0; x < info->d_width; ++x )
+        for ( int x = 0; x < info->d_width; ++x )
         {
-            Uint32 pixel = src[x];
-            dst[x] = ((pixel & 0x001f) << 27) | ((pixel & 0x07e0) << 13) | (pixel & 0xf800);
+            *dst++ = bgrx_high[src[0]] | bgrx_low[src[1]];
+            src += 2;
         }
         srcrow += info->d_width * 2 + info->s_skip;
         dstrow += info->d_width * 4 + info->d_skip;

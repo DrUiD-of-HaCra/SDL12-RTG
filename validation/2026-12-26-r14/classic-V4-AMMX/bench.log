@@ -1,0 +1,7 @@
+window bpp=8 pitch=320 fmt=12
+SDL frame frames=80 ms=403
+SDL small frames=4297 ms=400
+SDL strip frames=985 ms=400
+SDL grid frames=726 ms=400
+SDL sparse frames=173 ms=401
+PASS window updates

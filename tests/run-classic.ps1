@@ -2,7 +2,11 @@ param (
     [ValidateSet( 'Soft', 'AGA', 'PiStorm3', 'PiStorm4B', 'V4', 'C2P' )][string]$Profile = 'Soft',
     [ValidateSet( '68020', '68030', '68040', '68060' )][string]$Cpu = '68020',
     [int]$MHz = 0,
-    [ValidateSet( 'before', 'after', 'system' )][string]$Phase = 'before'
+    [switch]$NTSC,
+    [switch]$Games,
+    [switch]$AMMX,
+    [switch]$SoftFloat,
+    [ValidateSet( 'before', 'after', 'system', 'bm', 'bm_040' )][string]$Phase = 'before'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
@@ -41,8 +45,16 @@ if ( !$base.Contains( "config_description=$description" ) -or !$base.Contains( "
 }
 $float = 'hard'
 $base = $base.Replace( 'rtg_nocustom=true', 'rtg_nocustom=false' )
-if ( $Profile -eq 'Soft' )
+if ( $SoftFloat -and $Profile -ne 'AGA' )
 {
+    throw 'Use -SoftFloat with the AGA profile'
+}
+if ( $Profile -eq 'Soft' -or $SoftFloat )
+{
+    if ( $SoftFloat )
+    {
+        $base = $base.Replace( 'gfxcard_size=32', 'gfxcard_size=0' )
+    }
     $float = 'soft'
     $base = $base.Replace( 'cpu_model=68060', 'cpu_model=68020' ).Replace( 'fpu_model=68060', 'fpu_model=0' )
     $base = $base.Replace( 'compfpu=true', 'compfpu=false' )
@@ -88,7 +100,29 @@ else
     $base += "`n$throttle`n"
 }
 $run = "results/classic-$Profile"
+if ( $SoftFloat )
+{
+    $run += '-Soft'
+}
 $bin = "bin/classic-$float"
+if ( $AMMX )
+{
+    if ( $Profile -notin @( 'V4', 'Soft' ) )
+    {
+        throw 'Use -AMMX with V4 or Soft for fallback checks'
+    }
+    $run += '-AMMX'
+    $bin += '-ammx'
+}
+if ( $NTSC )
+{
+    if ( $Profile -ne 'AGA' )
+    {
+        throw 'NTSC is available for the AGA profile'
+    }
+    $base += "`nntsc=true`n"
+    $run += '-NTSC'
+}
 if ( $Profile -eq 'C2P' )
 {
     $run += "-$Cpu"
@@ -98,6 +132,19 @@ if ( $Profile -eq 'C2P' )
         $run += "-$MHz-$Phase"
     }
 }
+if ( $Games )
+{
+    if ( $Profile -ne 'AGA' )
+    {
+        throw 'Use -Games with the AGA profile'
+    }
+    $run += '-Games'
+    $bin = 'bin/aga-games'
+    if ( $SoftFloat )
+    {
+        $bin += '-soft'
+    }
+}
 $out = "$PSScriptRoot/$run"
 New-Item -ItemType Directory -Force $out | Out-Null
 $checks = [ordered]@{}
@@ -105,9 +152,9 @@ $script = "FailAt 21`nStack 1048576`nCD Projects:SDL12-RTG/tests`n"
 if ( $Profile -eq 'C2P' )
 {
     $script += "Set SDL_VIDEODRIVER AGA`n"
-    if ( $MHz -and $Phase -eq 'system' )
+    if ( $MHz -and $Phase -in @( 'system', 'bm', 'bm_040' ) )
     {
-        $script += "Set SDL_AMIGA_C2P system`n"
+        $script += "Set SDL_AMIGA_C2P $Phase`n"
     }
     $checks['C2PBench'] = 'PASS C2P'
 }
@@ -130,10 +177,25 @@ elseif ( $Profile -ne 'AGA' )
         $checks['sdl-tests'] = 'PASS: SDL tests completed'
     }
 }
-if ( $Profile -in @( 'Soft', 'AGA' ) )
+if ( $Games )
+{
+    $script += "Set SDL_VIDEODRIVER AGA`n"
+    foreach ( $name in @( 'snake', 'gravity' ) )
+    {
+        $hash = (Get-FileHash -LiteralPath "$PSScriptRoot/$bin/$name" -Algorithm SHA256).Hash
+        if ( !(Select-String -Quiet -LiteralPath "$PSScriptRoot/$bin/SHA256SUMS.txt" -Pattern "^$hash  $name$") )
+        {
+            throw "Unexpected game test executable $name"
+        }
+        $checks[$name] = 'PASS AGA game'
+    }
+}
+elseif ( $Profile -in @( 'Soft', 'AGA' ) )
 {
     $checks['aga-static'] = 'PASS AGA'
     $checks['aga-shared'] = 'PASS AGA'
+    $checks['aga-040-static'] = 'PASS AGA'
+    $checks['aga-040-shared'] = 'PASS AGA'
     $checks['aga-system-static'] = 'PASS AGA'
     $checks['aga-system-shared'] = 'PASS AGA'
 }
@@ -164,6 +226,11 @@ foreach ( $test in $checks.Keys )
     {
         $script += "Set SDL_VIDEODRIVER AGA`n"
     }
+    if ( $test -like 'aga-040-*' )
+    {
+        $script += "Set SDL_AMIGA_C2P bm_040`n"
+        $command = $test.Replace( 'aga-040-', 'aga-' )
+    }
     if ( $test -like 'aga-system-*' )
     {
         $script += "Set SDL_AMIGA_C2P system`n"
@@ -184,7 +251,7 @@ try
     }
     $prevStartup = [IO.File]::ReadAllBytes( $startup )
     $prevLib = $null
-    if ( $Profile -ne 'C2P' )
+    if ( $Profile -ne 'C2P' -and !$Games )
     {
         $prevLib = [IO.File]::ReadAllBytes( $lib )
     }
@@ -207,11 +274,14 @@ try
     else
     {
         Copy-Item -LiteralPath "$PSScriptRoot/$bin/SHA256SUMS.txt" -Destination $out
-        Copy-Item -LiteralPath "$PSScriptRoot/$bin/SDL12RTG.library" -Destination $lib
+        if ( !$Games )
+        {
+            Copy-Item -LiteralPath "$PSScriptRoot/$bin/SDL12RTG.library" -Destination $lib
+        }
     }
     [IO.File]::WriteAllText( $startup, "Wait 5`nExecute Projects:SDL12-RTG/tests/$run/Run`n", [Text.Encoding]::ASCII )
     $process = Start-Process "$root\tools\WinUAE\winuae64.exe" -WindowStyle Hidden -PassThru -ArgumentList "-f ""$uae"" -s win32.start_iconified=true"
-    $seconds = if ( $Profile -eq 'AGA' ) { 50 } else { 200 }
+    $seconds = if ( $Profile -eq 'Soft' ) { 320 } else { 200 }
     $deadline = (Get-Date).AddSeconds( $seconds )
     while ( $true )
     {
@@ -238,6 +308,28 @@ try
         if ( !$log.TrimEnd( ).EndsWith( $checks[$test] ) -or $log -match 'FAIL' )
         {
             throw "Failed $Profile $test $log"
+        }
+        if ( $test -like 'accelerator-*' -and
+             ($log -notmatch 'PASS 14 packed copies with guards' -or
+              $log -notmatch 'aligned 320x200x32 attn080=0') )
+        {
+            throw "Missing 68k copy checks in $test"
+        }
+        if ( $test -like 'aga-*' )
+        {
+            $monitor = if ( $NTSC ) { '0001' } else { '0002' }
+            if ( $log -notmatch "mode=${monitor}1000" -or $log -notmatch "mode=${monitor}9004" -or
+                 ($NTSC -and $log -notmatch '640x200x8 pitch=640 mode=00019000') )
+            {
+                throw "Unexpected AGA video standard in $test"
+            }
+            if ( $log -notmatch 'obscured flip refused and resumed' -or
+                 $log -notmatch 'pages 320x200 9 frames verified' -or
+                 $log -notmatch 'pages 640x400 9 frames verified' -or
+                 ($float -eq 'soft' -and $log -notmatch 'AttnFlags=0003') )
+            {
+                throw "Incomplete AGA checks in $test"
+            }
         }
     }
     if ( $Profile -eq 'Soft' )

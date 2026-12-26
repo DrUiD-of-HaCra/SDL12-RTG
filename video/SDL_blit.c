@@ -27,6 +27,17 @@
 #include "SDL_RLEaccel_c.h"
 #include "SDL_pixels_c.h"
 
+#ifdef SDL_AMIGA_AMMX
+#include <exec/execbase.h>
+#include <proto/exec.h>
+#ifndef AFF_68080
+#define AFF_68080 (1UL<<10)
+#endif
+
+// Copy a positive number of aligned 32-byte blocks on an AMMX build.
+extern void SDL_AmigaCopyAMMX( const Uint8 *src, Uint8 *dst, size_t blocks );
+#endif
+
 #if defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__)) && SDL_ASSEMBLY_ROUTINES
 #define MMX_ASMBLIT
 #if (__GNUC__ > 2)  /* SSE instructions aren't in GCC 2. */
@@ -160,7 +171,8 @@ static __inline__ void SDL_memcpySSE(Uint8 *to, const Uint8 *from, int len)
 #endif
 #endif
 
-static void SDL_BlitCopy(SDL_BlitInfo *info)
+// Copy a rectangle between distinct surfaces with matching pixel formats.
+static void SDL_BlitCopy( SDL_BlitInfo *info )
 {
 #ifdef APOLLO_BLIT
 	ApolloCopyRect( info->s_pixels, info->d_pixels,
@@ -178,6 +190,30 @@ static void SDL_BlitCopy(SDL_BlitInfo *info)
 	dst = info->d_pixels;
 	srcskip = w+info->s_skip;
 	dstskip = w+info->d_skip;
+
+#if defined( SDL_CLASSIC_RTG ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+    // A packed rectangle is one span. Overlapping self-blits use SDL_BlitCopyOverlap.
+    if ( !info->s_skip && !info->d_skip && w > 0 && h > 0 )
+    {
+        size_t bytes = (size_t)w * h;
+#ifdef SDL_AMIGA_AMMX
+        if ( bytes >= 128 && (SysBase->AttnFlags & AFF_68080) &&
+             !(((ULONG)src | (ULONG)dst) & 7) )
+        {
+            size_t blocks = bytes / 32;
+            SDL_AmigaCopyAMMX( src, dst, blocks );
+            src += blocks * 32;
+            dst += blocks * 32;
+            bytes %= 32;
+        }
+#endif
+        if ( bytes )
+        {
+            SDL_memcpy( dst, src, bytes );
+        }
+        return;
+    }
+#endif
 
 #ifdef SSE_ASMBLIT
 	if(SDL_HasSSE())

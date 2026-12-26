@@ -9,6 +9,10 @@ SHELL := C:/Ami/dev/git/usr/bin/sh.exe
 CPU := 68020
 FLOAT := hard
 TARGET := $(CPU)$(if $(filter soft,$(FLOAT)),-soft)
+ifeq ($(AMMX),1)
+TARGET := $(TARGET)-ammx
+AMMXFLAGS := -DSDL_AMIGA_AMMX
+endif
 ABI := -mcpu=$(CPU) -m$(FLOAT)-float -mcrt=nix20
 GCCFLAGS := -I./include -I./include/SDL -O2 -fomit-frame-pointer $(ABI) -std=gnu99 -fcommon -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -DNOIXEMUL -D_HAVE_STDINT_H -DNO_AMIGADEBUG
 GOBJS := $(filter-out %.ao,$(GOBJS))
@@ -34,6 +38,10 @@ joystick/SDL_sysjoystick.go: joystick/amiga/unipad.h joystick/amiga/xbox360w.h
 SHAREDDIR := build/shared-$(TARGET)
 .DELETE_ON_ERROR:
 SHAREDOBJ := $(patsubst %.go,$(SHAREDDIR)/%.o,$(filter-out stdlib/SDL_iconv_string.go,$(filter %.go,$(GOBJS))))
+ifeq ($(AMMX),1)
+SHAREDOBJ += $(SHAREDDIR)/video/amigaos/SDL_copy_ammx.o
+$(SHAREDDIR)/video/SDL_blit.o: GCCDEFINES += $(AMMXFLAGS)
+endif
 $(SHAREDDIR)/%.o: %.c
 	mkdir -p "$(@D)"
 	$(CC) $(GCCFLAGS) $(GCCDEFINES) -resident -DSDL_RTG_SHARED -MMD -MP -c $< -o $@
@@ -102,6 +110,14 @@ video/amigaos/SDL_aga_kalms.go $(SOFTDIR)/video/amigaos/SDL_aga_kalms.o $(SHARED
 	"$(PREFX)/bin/vasmm68k_mot.exe" -quiet -Fhunk -m68020 "-I$(PREFX)/m68k-amigaos/ndk-include" -o "$@" "$<"
 
 SOFTOBJ := $(patsubst %.go,$(SOFTDIR)/%.o,$(filter %.go,$(GOBJS))) $(SOFTDIR)/SDL_lutstub.o
+ifeq ($(AMMX),1)
+SOFTOBJ += $(SOFTDIR)/video/amigaos/SDL_copy_ammx.o
+$(SOFTDIR)/video/SDL_blit.o: GCCDEFINES += $(AMMXFLAGS)
+$(SOFTDIR)/video/amigaos/SDL_copy_ammx.o $(SHAREDDIR)/video/amigaos/SDL_copy_ammx.o: video/amigaos/SDL_copy_ammx.s
+	mkdir -p "$(@D)"
+	"$(PREFX)/bin/vasmm68k_mot.exe" -quiet -Fhunk -m68080 -o "$@" "$<"
+endif
+
 $(SOFTDIR)/%.o: %.c
 	mkdir -p "$(@D)"
 	$(CC) $(GCCFLAGS) $(GCCDEFINES) -MMD -MP -c $< -o $@

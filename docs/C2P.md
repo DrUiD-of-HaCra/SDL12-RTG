@@ -1,6 +1,27 @@
 # Pomiar C2P dla AGA w SDL 1.2.15
 
-## Integracja 26 grudnia 2026
+## Wariant rozwojowy po r13
+
+[Porównanie ścieżek wewnątrz SDL_Flip](../validation/2026-12-26-aga-r14/) obejmuje ten sam plik wykonywalny, siedem rozmiarów ekranu i po pięć próbek na tryb. Zmienna `SDL_AMIGA_C2P` jest odczytywana przy inicjalizacji.
+
+- Domyślny `bm` działa od 68020. Obsługuje także prostokąty. Pełne pasy ekranu można przeliczyć jednym wywołaniem. Węższe bloki są konwertowane wierszami. Dla niepełnego słowa sterownik przelicza 32 piksele do lokalnej tablicy, po czym łączy wskazane bity z poprzednią zawartością każdej z ośmiu płaszczyzn.
+- `Set SDL_AMIGA_C2P bm_040` włącza drugą pętlę na 68040 i 68060. Oryginał Kalmsa odczytuje z wyprzedzeniem bajty 32 i 48 względem początku bloku. Adaptacja wyłącza te odczyty w ostatnim bloku. Pojedynczy blok przechodzi przez `bm`. Kod nie wymaga dodatkowego miejsca za buforem pikseli.
+- `Set SDL_AMIGA_C2P system` zachowuje punkt odniesienia z graphics.library. Przy zasłoniętym oknie pojedynczego bufora SDL korzysta z RPort i przycinania systemowego. Dwie strony wymagają pełnej widoczności podczas zamiany.
+
+W katalogu projektu przebieg dla obu procesorów można powtórzyć po zbudowaniu biblioteki SoftFloat.
+
+```powershell
+.\tests\build-c2p.ps1 -Phase after
+foreach ( $cpu in @( '68040', '68060' ) )
+{
+    foreach ( $phase in @( 'bm', 'bm_040' ) )
+    {
+        .\tests\run-classic.ps1 -Profile C2P -Cpu $cpu -MHz 50 -Phase $phase
+    }
+}
+```
+
+## Integracja r13 z 26 grudnia 2026
 
 [Wyniki 320 i 640 pikseli](../validation/2026-12-26-c2p/README.md) · [Przed integracją](../validation/2026-12-26-c2p/before.csv) · [Porównanie SDL_Flip](../validation/2026-12-26-c2p/comparison.csv)
 

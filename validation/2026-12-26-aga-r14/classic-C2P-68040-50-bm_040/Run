@@ -1,0 +1,7 @@
+FailAt 21
+Stack 1048576
+CD Projects:SDL12-RTG/tests
+Set SDL_VIDEODRIVER AGA
+Set SDL_AMIGA_C2P bm_040
+Projects:SDL12-RTG/build/c2p-after/C2PBench --flip >results/classic-C2P-68040-50-bm_040/C2PBench.log
+Echo DONE >results/classic-C2P-68040-50-bm_040/finished.txt

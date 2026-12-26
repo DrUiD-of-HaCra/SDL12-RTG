@@ -1,0 +1,14 @@
+FailAt 21
+Stack 1048576
+CD Projects:SDL12-RTG/tests
+bin/classic-soft/aga-static >results/classic-AGA-Soft/aga-static.log
+bin/classic-soft/aga-shared >results/classic-AGA-Soft/aga-shared.log
+Set SDL_AMIGA_C2P bm_040
+bin/classic-soft/aga-static >results/classic-AGA-Soft/aga-040-static.log
+Set SDL_AMIGA_C2P bm_040
+bin/classic-soft/aga-shared >results/classic-AGA-Soft/aga-040-shared.log
+Set SDL_AMIGA_C2P system
+bin/classic-soft/aga-static >results/classic-AGA-Soft/aga-system-static.log
+Set SDL_AMIGA_C2P system
+bin/classic-soft/aga-shared >results/classic-AGA-Soft/aga-system-shared.log
+Echo DONE >results/classic-AGA-Soft/finished.txt

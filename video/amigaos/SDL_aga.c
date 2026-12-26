@@ -1,5 +1,6 @@
 /* Fullscreen Amiga AGA driver for SDL 1.2. LGPL-2.1-or-later. */
 #include "SDL_config.h"
+#include <exec/execbase.h>
 #include <graphics/gfxbase.h>
 #include <graphics/clip.h>
 #include <proto/dos.h>
@@ -13,6 +14,12 @@
 
 // Convert a tightly packed full frame to eight independent AGA planes.
 extern void SDL_AGAKalms( int pixels, const Uint8 *src, struct BitMap *bitmap );
+
+// Convert packed blocks with bounded 040/060 prefetch.
+extern void SDL_AGAKalms040( int pixels, const Uint8 *src, struct BitMap *bitmap );
+
+// Probe Intuition page switching when the application requests it.
+static void AGA_SetupPages( _THIS, SDL_Surface *s );
 
 static SDL_Rect pal_modes[] = {
     { 0, 0, 640, 512 }, { 0, 0, 640, 480 }, { 0, 0, 640, 400 },
@@ -64,8 +71,18 @@ static int AGA_Init( _THIS, SDL_PixelFormat *format )
     this->info.current_h = pal ? 256 : 200;
     this->hidden->depth = 8;
     char setting[16];
-    this->hidden->aga_system_c2p = GetVar( "SDL_AMIGA_C2P", setting, sizeof( setting ), 0 ) > 0 &&
-                                   !SDL_strcasecmp( setting, "system" );
+    if ( GetVar( "SDL_AMIGA_C2P", setting, sizeof( setting ), 0 ) > 0 )
+    {
+        if ( !SDL_strcasecmp( setting, "system" ) )
+        {
+            this->hidden->aga_c2p = AGA_SYSTEM;
+        }
+        else if ( !SDL_strcasecmp( setting, "bm_040" ) &&
+                  (SysBase->AttnFlags & (AFF_68040 | AFF_68060)) )
+        {
+            this->hidden->aga_c2p = AGA_KALMS040;
+        }
+    }
     return 0;
 }
 
@@ -82,6 +99,7 @@ static SDL_Rect **AGA_ListModes( _THIS, SDL_PixelFormat *format, Uint32 flags )
 // Close the native window before relinquishing its private screen.
 static void AGA_CloseScreen( _THIS )
 {
+    SDL_AmigaWaitPages( this, 1 );
     if ( SDL_Window )
     {
         CloseWindow( SDL_Window );
@@ -90,6 +108,12 @@ static void AGA_CloseScreen( _THIS )
     }
     if ( SDL_Display )
     {
+        if ( this->hidden->aga_front_pixels )
+        {
+            SDL_AmigaReleasePages( this );
+            SDL_free( this->hidden->aga_front_pixels );
+            this->hidden->aga_front_pixels = NULL;
+        }
         CloseScreen( SDL_Display );
         SDL_Display = NULL;
     }
@@ -147,6 +171,10 @@ static SDL_Surface *AGA_SetMode( _THIS, SDL_Surface *previous, int w, int h, int
     this->hidden->current_h = h;
     currently_fullscreen = 1;
     surface->flags |= SDL_FULLSCREEN | SDL_HWPALETTE;
+    if ( flags & SDL_DOUBLEBUF )
+    {
+        AGA_SetupPages( this, surface );
+    }
     SDL_FreeSurface( previous );
     SDL_AmigaUnlockWindow( );
     SDL_Unlock_EventThread( );
@@ -173,16 +201,12 @@ static int AGA_SetColors( _THIS, int first, int count, SDL_Color *colors )
     return 1;
 }
 
-// Only bypass graphics.library while the entire private window is visible.
-static int AGA_PresentFull( _THIS, SDL_Surface *s, struct RastPort *rp )
+// Require independent standard planar rows with no padding or missing planes.
+static int AGA_Packed( SDL_Surface *s, struct BitMap *bm )
 {
-    struct Layer *layer = rp->Layer;
-    struct BitMap *bm = rp->BitMap;
-    if ( this->hidden->aga_system_c2p || !layer || !bm || !s->pixels ||
-         s->w <= 0 || s->h <= 0 || (s->w&31) || s->pitch != s->w ||
-         s->format->BitsPerPixel != 8 || bm->Depth != 8 ||
-         bm->BytesPerRow != s->w / 8 || bm->Rows < s->h ||
-         bm != SDL_Display->RastPort.BitMap || SDL_Window->LeftEdge || SDL_Window->TopEdge )
+    if ( !bm || !s->pixels || s->w <= 0 || s->h <= 0 || (s->w&31) ||
+         s->pitch != s->w || s->format->BitsPerPixel != 8 || bm->Depth != 8 ||
+         bm->BytesPerRow != s->w / 8 || bm->Rows < s->h )
     {
         return 0;
     }
@@ -193,24 +217,189 @@ static int AGA_PresentFull( _THIS, SDL_Surface *s, struct RastPort *rp )
             return 0;
         }
     }
-    LockLayerRom( layer );
+    return 1;
+}
+
+// Check the whole layer under its lock before bypassing Intuition clipping.
+static int AGA_Visible( SDL_Surface *s, struct Layer *layer )
+{
     struct ClipRect *clip = layer->ClipRect;
-    int visible = clip && !clip->Next && !clip->obscured &&
-                  !clip->bounds.MinX && !clip->bounds.MinY &&
-                  clip->bounds.MaxX == s->w - 1 && clip->bounds.MaxY == s->h - 1;
+    return clip && !clip->Next && !clip->obscured &&
+           !clip->bounds.MinX && !clip->bounds.MinY &&
+           clip->bounds.MaxX == s->w - 1 && clip->bounds.MaxY == s->h - 1;
+}
+
+// The 040 pipeline needs a second block for its first two prefetches.
+static void AGA_Convert( _THIS, int pixels, const Uint8 *src, struct BitMap *bm )
+{
+    if ( this->hidden->aga_c2p == AGA_KALMS040 && pixels >= 64 )
+    {
+        SDL_AGAKalms040( pixels, src, bm );
+    }
+    else
+    {
+        SDL_AGAKalms( pixels, src, bm );
+    }
+}
+
+// Convert a boundary word in RAM and modify only reported pixels in Chip RAM.
+static void AGA_MaskedWord( struct BitMap *bm, int offset, const Uint8 *src, Uint32 mask )
+{
+    struct BitMap temp;
+    Uint32 words[8];
+    for ( int p = 0; p < 8; ++p )
+    {
+        temp.Planes[p] = (PLANEPTR)&words[p];
+    }
+    SDL_AGAKalms( 32, src, &temp );
+    for ( int p = 0; p < 8; ++p )
+    {
+        Uint32 *dst = (Uint32 *)(bm->Planes[p]+offset);
+        *dst = (*dst & ~mask) | (words[p] & mask);
+    }
+}
+
+// Convert whole rows in one call, or split at the two 32-pixel boundaries.
+static void AGA_ConvertRect( _THIS, SDL_Surface *s, struct BitMap *bm,
+                             int x, int y, int right, int bottom )
+{
+    const Uint8 *src = (const Uint8 *)s->pixels + y * s->pitch;
+    int offset = y * bm->BytesPerRow;
+    if ( !x && !y && right == s->w )
+    {
+        AGA_Convert( this, bottom * s->w, src, bm );
+        return;
+    }
+    int start = (x+31) & ~31;
+    int end = right & ~31;
+    struct BitMap span;
+    for ( ; y < bottom; ++y )
+    {
+        if ( x < start )
+        {
+            int left = start - 32;
+            Uint32 mask = 0xffffffffUL >> (x-left);
+            if ( right < start )
+            {
+                mask &= 0xffffffffUL << (start-right);
+            }
+            AGA_MaskedWord( bm, offset + left / 8, src + left, mask );
+        }
+        if ( end > start )
+        {
+            for ( int p = 0; p < 8; ++p )
+            {
+                span.Planes[p] = bm->Planes[p] + offset + start / 8;
+            }
+            if ( !x && right == s->w )
+            {
+                AGA_Convert( this, (bottom-y) * s->w, src, &span );
+                return;
+            }
+            AGA_Convert( this, end - start, src + start, &span );
+        }
+        if ( right > end && end >= start )
+        {
+            Uint32 mask = 0xffffffffUL << (32-(right-end));
+            AGA_MaskedWord( bm, offset + end / 8, src + end, mask );
+        }
+        src += s->pitch;
+        offset += bm->BytesPerRow;
+    }
+}
+
+// Use the system path for arbitrary pitches, offsets or obscured windows.
+static int AGA_PresentRect( _THIS, SDL_Surface *s, struct RastPort *rp,
+                            int x, int y, int right, int bottom )
+{
+    struct Layer *layer = rp->Layer;
+    if ( this->hidden->aga_c2p == AGA_SYSTEM || !layer )
+    {
+        return 0;
+    }
+    LockLayerRom( layer );
+    struct BitMap *bm = rp->BitMap;
+    int visible = bm == SDL_Display->RastPort.BitMap && AGA_Packed( s, bm ) &&
+                  AGA_Visible( s, layer );
     if ( visible )
     {
         WaitBlit( );
-        SDL_AGAKalms( s->w * s->h, s->pixels, bm );
+        AGA_ConvertRect( this, s, bm, x, y, right, bottom );
     }
     UnlockLayerRom( layer );
     return visible;
+}
+
+// Keep the chunky buffers paired with the two Intuition screen bitmaps.
+static void AGA_SetupPages( _THIS, SDL_Surface *s )
+{
+    if ( !AGA_Packed( s, SDL_Display->RastPort.BitMap ) ||
+         SDL_Display->Width != s->w || SDL_Display->Height != s->h ||
+         !SDL_AmigaAllocPages( this ) )
+    {
+        return;
+    }
+    void *front = SDL_calloc( s->h, s->pitch );
+    if ( !front || !AGA_Packed( s, this->hidden->SB[1]->sb_BitMap ) ||
+         !SDL_AmigaSwapPages( this ) )
+    {
+        SDL_free( front );
+        SDL_AmigaReleasePages( this );
+        return;
+    }
+    this->hidden->aga_front_pixels = front;
+    s->flags |= SDL_DOUBLEBUF;
+}
+
+// Overlap chunky drawing with display, waiting before touching the old page.
+static int AGA_Flip( _THIS, SDL_Surface *s )
+{
+    SDL_AmigaWaitPages( this, 0 );
+    struct Layer *layer = SDL_Window->RPort->Layer;
+    struct BitMap *back = this->hidden->bmap;
+    if ( !layer || s->locked || !AGA_Packed( s, back ) || back == SDL_Display->RastPort.BitMap )
+    {
+        SDL_SetError( "Invalid or locked AGA back buffer" );
+        return -1;
+    }
+    LockLayerRom( layer );
+    int visible = AGA_Visible( s, layer );
+    if ( visible )
+    {
+        WaitBlit( );
+        if ( this->hidden->aga_c2p == AGA_SYSTEM )
+        {
+            struct RastPort rp;
+            InitRastPort( &rp );
+            rp.BitMap = back;
+            WriteChunkyPixels( &rp, 0, 0, s->w - 1, s->h - 1, s->pixels, s->pitch );
+            WaitBlit( );
+        }
+        else
+        {
+            AGA_Convert( this, s->w * s->h, s->pixels, back );
+        }
+    }
+    UnlockLayerRom( layer );
+    if ( !visible || !SDL_AmigaQueuePages( this ) )
+    {
+        SDL_SetError( "AGA screen obscured or page swap refused" );
+        return -1;
+    }
+    void *old = this->hidden->aga_front_pixels;
+    this->hidden->aga_front_pixels = s->pixels;
+    s->pixels = old;
+    return 0;
 }
 
 // Clip in chunky coordinates before converting to inclusive RastPort endpoints.
 static void AGA_Update( _THIS, int count, SDL_Rect *rects )
 {
     SDL_Surface *s = this->screen;
+    if ( s->flags & SDL_DOUBLEBUF )
+    {
+        return;
+    }
     for ( int i = 0; i < count; ++i )
     {
         SDL_Rect *r = rects + i;
@@ -222,7 +411,7 @@ static void AGA_Update( _THIS, int count, SDL_Rect *rects )
         {
             Uint8 *src = (Uint8 *)s->pixels + y * s->pitch + x;
             struct RastPort *rp = SDL_Window->RPort;
-            if ( !x && !y && right == s->w && bottom == s->h && AGA_PresentFull( this, s, rp ) )
+            if ( AGA_PresentRect( this, s, rp, x, y, right, bottom ) )
             {
                 continue;
             }
@@ -280,6 +469,7 @@ static SDL_VideoDevice *AGA_CreateDevice( int index )
         device->SetVideoMode = AGA_SetMode;
         device->SetColors = AGA_SetColors;
         device->UpdateRects = AGA_Update;
+        device->FlipHWSurface = AGA_Flip;
         device->VideoQuit = AGA_Quit;
     }
     return device;

@@ -1,0 +1,41 @@
+AttnFlags=80ff
+AGA 320x200x8 pitch=320 mode=00011000
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+AGA 319x199x8 pitch=320 mode=00011000
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+AGA 640x200x8 pitch=640 mode=00019000
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+AGA 640x400x8 pitch=640 mode=00019004
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+AGA 320x200x8 pitch=320 mode=00011000
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+36 spans and untouched pixels verified
+occlusion and backing store verified
+update x=0 w=320 h=200 calls=17 ms=212
+update x=0 w=320 h=64 calls=50 ms=201
+update x=32 w=128 h=64 calls=100 ms=202
+update x=7 w=259 h=64 calls=34 ms=202
+pages 320x200 9 frames verified in 451 ms
+obscured flip refused and resumed
+AGA 320x200x8 pitch=320 mode=00011000
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+pages 640x400 9 frames verified in 1051 ms
+PASS AGA

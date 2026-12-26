@@ -1,0 +1,81 @@
+Short:        SDL 1.2 static for AGA and RTG
+Uploader:     druid19@gmail.com
+Author:       SDL authors, Amiga port contributors and Daniel 'DrUiD' Betke
+Type:         dev/lib
+Version:      1.2.15-r14
+Architecture: m68k-amigaos
+Requires:     AmigaOS 3.1+, 68020+, AGA or RTG
+
+Static GCC nix20 archives, headers and source.
+Both FPU and SoftFloat builds include 20 AmigaShell programs each.
+PCM audio requires AHI. MiniGL needs RTG and compatible 3D drivers.
+
+Relink with the supplied headers and matching libSDL.a. See README.txt.
+
+Development blog
+https://druid-of-hacra.github.io/devlog/sdl12-rtg-r14/
+
+Changes in r14
+--------------
+
+- AGA fullscreen can use two chunky buffers and two planar pages.
+- AGA lets the game draw in RAM while Intuition switches pages.
+- Kalms C2P handles partial rectangles on visible packed screens.
+- Masked edge writes preserve pixels outside each rectangle.
+- SDL_AMIGA_C2P bm_040 enables a separate converter on 040 and 060.
+- Packed software blits can copy consecutive rows in one call.
+- Two lookup tables speed up RGB565 to BGRX conversion.
+- The optional -AMMX source build targets AC68080 with AMMX.
+- aga-check verifies alternating pages, hidden windows and mode changes.
+- The AGA game tests compare Snake and Gravity with one and two pages.
+- SDL12RTG.library 1.15 retains the r13 vector table.
+
+Choosing a build
+----------------
+
+Use the top-level files on a 68020 or later with an FPU. Use the Soft
+drawer on a CPU without an FPU or when unsure. Match the application's
+floating-point options to its SDK. A Soft library cannot remove FPU
+instructions already present in an application or another library.
+
+Try AGA
+-------
+
+  Stack 1048576
+  Set SDL_VIDEODRIVER AGA
+  Soft/Examples/aga-check
+  Unset SDL_VIDEODRIVER
+
+On a machine with RTG modes SDL chooses RTG first. The AGA driver
+opens a private 8-plane screen. Request SDL_FULLSCREEN at 8 bpp and
+set the palette with SDL_SetColors. Windowed video and MiniGL require RTG.
+Most of the windowed examples need RTG.
+
+Request SDL_DOUBLEBUF and check the returned flag. Use SDL_Flip for
+each complete frame. Refresh surface->pixels after a successful flip.
+When another window obscures the screen, retry after it moves away.
+On 320x200 the extra page takes about 64 KB of Chip RAM and another
+64 KB for the chunky buffer. SDL can fall back to a single buffer.
+
+Mikael Kalms' converter handles full frames and partial updates on
+visible packed screens with a width divisible by 32 and zero origin.
+Use Set SDL_AMIGA_C2P system for system conversion or try
+Set SDL_AMIGA_C2P bm_040 on 040/060. Unset SDL_AMIGA_C2P restores the
+default next time. The standard binaries require no AMMX instructions.
+
+In WinUAE PAL at 320x200, two test games reached about 50 iterations
+per second with two pages. This measures the game loop, including
+drawing and submission. The last flip may still be pending at the end.
+See docs/Classic-68k.md for the test setup and SoftFloat adjustments.
+PiStorm and Vampire performance still needs physical measurements.
+
+Try a controller
+----------------
+
+Connect the pad before starting the game. Run Soft/Examples/gamepad-probe
+to inspect the controls, or try input-check on RTG. USB pads require a
+compatible USB stack and driver. Classic joysticks and CD32 pads use
+lowlevel.library V40. Set SDL_AMIGA_JOYSTICK cd32 selects digital
+directions on axes 0 and 1. Unset SDL_AMIGA_JOYSTICK restores the
+default mapping. USB tests used synthetic states and emulated CD32
+input. Physical USB transport remains unverified.

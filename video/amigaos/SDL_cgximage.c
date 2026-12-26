@@ -140,9 +140,32 @@ void bcopy_swap2(APTR dst, APTR src, int size) {
 
 #if 1
 
-// Free only Intuition's handles. Neither bitmap belongs to FreeBitMap.
-static void release_pages( _THIS )
+enum { PAGE_SAFE = 1, PAGE_DISPLAYED = 2 };
+
+// Replies can arrive in either order on the private port.
+void SDL_AmigaWaitPages( _THIS, int both )
 {
+    int mask = both ? PAGE_SAFE | PAGE_DISPLAYED : PAGE_SAFE;
+    while ( this->hidden->swap_pending & mask )
+    {
+        struct DBufInfo *info = this->hidden->SB[this->hidden->front_page]->sb_DBufInfo;
+        WaitPort( this->hidden->swap_port );
+        struct Message *reply = GetMsg( this->hidden->swap_port );
+        if ( reply == &info->dbi_SafeMessage )
+        {
+            this->hidden->swap_pending &= ~PAGE_SAFE;
+        }
+        else if ( reply == &info->dbi_DispMessage )
+        {
+            this->hidden->swap_pending &= ~PAGE_DISPLAYED;
+        }
+    }
+}
+
+// Free only Intuition's handles. Neither bitmap belongs to FreeBitMap.
+void SDL_AmigaReleasePages( _THIS )
+{
+    SDL_AmigaWaitPages( this, 1 );
     for ( int i = 1; i >= 0; --i )
     {
         if ( this->hidden->SB[i] )
@@ -161,23 +184,55 @@ static void release_pages( _THIS )
     this->hidden->dbuffer = 0;
 }
 
-// Only advance after Intuition accepts the new front page. Wait for both
-// replies so the old page is writable and both messages can be reused.
-static int swap_pages( _THIS )
+// Keep a single swap in flight and advance only after Intuition accepts it.
+int SDL_AmigaQueuePages( _THIS )
 {
     int next = this->hidden->front_page ^ 1;
-    struct MsgPort *port = this->hidden->swap_port;
+    SDL_AmigaWaitPages( this, 1 );
     if ( !ChangeScreenBuffer( SDL_Display, this->hidden->SB[next] ) )
+    {
+        return 0;
+    }
+    this->hidden->swap_pending = PAGE_SAFE | PAGE_DISPLAYED;
+    this->hidden->front_page = next;
+    this->hidden->bmap = this->hidden->SB[next ^ 1]->sb_BitMap;
+    return 1;
+}
+
+// Keep RTG and the initial screen probe synchronous.
+int SDL_AmigaSwapPages( _THIS )
+{
+    int accepted = SDL_AmigaQueuePages( this );
+    SDL_AmigaWaitPages( this, 1 );
+    return accepted;
+}
+
+// Set up the Intuition reply port and both pages for AGA or RTG.
+int SDL_AmigaAllocPages( _THIS )
+{
+    this->hidden->swap_port = CreateMsgPort( );
+    if ( !this->hidden->swap_port )
     {
         return 0;
     }
     for ( int i = 0; i < 2; ++i )
     {
-        WaitPort( port );
-        GetMsg( port );
+        struct ScreenBuffer *page = AllocScreenBuffer( SDL_Display, NULL,
+                                                       i ? SB_COPY_BITMAP : SB_SCREEN_BITMAP );
+        this->hidden->SB[i] = page;
+        if ( !page || !page->sb_BitMap || !page->sb_DBufInfo )
+        {
+            SDL_AmigaReleasePages( this );
+            return 0;
+        }
+        page->sb_DBufInfo->dbi_SafeMessage.mn_ReplyPort = this->hidden->swap_port;
+        page->sb_DBufInfo->dbi_DispMessage.mn_ReplyPort = this->hidden->swap_port;
     }
-    this->hidden->front_page = next;
-    this->hidden->bmap = this->hidden->SB[next ^ 1]->sb_BitMap;
+    if ( this->hidden->SB[0]->sb_BitMap == this->hidden->SB[1]->sb_BitMap )
+    {
+        SDL_AmigaReleasePages( this );
+        return 0;
+    }
     return 1;
 }
 
@@ -195,29 +250,16 @@ static int setup_pages( _THIS, SDL_Surface *screen )
     {
         return 0;
     }
-    this->hidden->swap_port = CreateMsgPort( );
-    if ( !this->hidden->swap_port )
+    if ( !SDL_AmigaAllocPages( this ) )
     {
         return 0;
     }
-    for ( int i = 0; i < 2; ++i )
-    {
-        struct ScreenBuffer *page = AllocScreenBuffer( SDL_Display, NULL,
-                                                       i ? SB_COPY_BITMAP : SB_SCREEN_BITMAP );
-        this->hidden->SB[i] = page;
-        if ( !page || !page->sb_BitMap ||
-             GetCyberMapAttr( page->sb_BitMap, CYBRMATTR_PIXFMT ) != format )
-        {
-            release_pages( this );
-            return 0;
-        }
-        page->sb_DBufInfo->dbi_SafeMessage.mn_ReplyPort = this->hidden->swap_port;
-        page->sb_DBufInfo->dbi_DispMessage.mn_ReplyPort = this->hidden->swap_port;
-    }
     // Probe the swap before advertising SDL_DOUBLEBUF to the application.
-    if ( this->hidden->SB[0]->sb_BitMap == this->hidden->SB[1]->sb_BitMap || !swap_pages( this ) )
+    if ( GetCyberMapAttr( this->hidden->SB[0]->sb_BitMap, CYBRMATTR_PIXFMT ) != format ||
+         GetCyberMapAttr( this->hidden->SB[1]->sb_BitMap, CYBRMATTR_PIXFMT ) != format ||
+         !SDL_AmigaSwapPages( this ) )
     {
-        release_pages( this );
+        SDL_AmigaReleasePages( this );
         return 0;
     }
     // Intuition updates the screen RastPort even if the window keeps the original bitmap.
@@ -227,7 +269,7 @@ static int setup_pages( _THIS, SDL_Surface *screen )
     if ( CGX_LockHWSurface( this, screen ) < 0 )
     {
         screen->hwdata->bmap = NULL;
-        release_pages( this );
+        SDL_AmigaReleasePages( this );
         return 0;
     }
     CGX_UnlockHWSurface( this, screen );
@@ -360,7 +402,7 @@ void CGX_DestroyImage( _THIS, SDL_Surface *screen )
     }
     if ( this->hidden->dbuffer == 1 )
     {
-        release_pages( this );
+        SDL_AmigaReleasePages( this );
     }
     else if ( this->hidden->bmap )
     {
@@ -538,7 +580,7 @@ int CGX_FlipHWSurface( _THIS, SDL_Surface *surface )
     }
     if ( this->hidden->dbuffer == 1 )
     {
-        if ( !swap_pages( this ) )
+        if ( !SDL_AmigaSwapPages( this ) )
         {
             SDL_SetError( "Intuition refused the screen buffer exchange" );
             return -1;

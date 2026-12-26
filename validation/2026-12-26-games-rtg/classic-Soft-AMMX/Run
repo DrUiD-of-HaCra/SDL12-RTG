@@ -1,0 +1,26 @@
+FailAt 21
+Stack 1048576
+CD Projects:SDL12-RTG/tests
+bin/classic-soft-ammx/accelerator-static --no-fpu >results/classic-Soft-AMMX/accelerator-static.log
+bin/classic-soft-ammx/window-updates-static >results/classic-Soft-AMMX/window-updates-static.log
+bin/classic-soft-ammx/rtg-modes-static >results/classic-Soft-AMMX/rtg-modes-static.log
+bin/classic-soft-ammx/ahi-static >results/classic-Soft-AMMX/ahi-static.log
+bin/classic-soft-ammx/accelerator-shared --no-fpu >results/classic-Soft-AMMX/accelerator-shared.log
+bin/classic-soft-ammx/window-updates-shared >results/classic-Soft-AMMX/window-updates-shared.log
+bin/classic-soft-ammx/rtg-modes-shared >results/classic-Soft-AMMX/rtg-modes-shared.log
+bin/classic-soft-ammx/ahi-shared >results/classic-Soft-AMMX/ahi-shared.log
+bin/classic-soft-ammx/window-updates-static --bench >results/classic-Soft-AMMX/bench.log
+bin/classic-soft-ammx/baseline --bench results/classic-Soft-AMMX/baseline.csv >results/classic-Soft-AMMX/baseline.log
+bin/classic-soft-ammx/sdl-tests --check results/classic-Soft-AMMX/fork.csv >results/classic-Soft-AMMX/sdl-tests.log
+Set SDL_VIDEODRIVER AGA
+bin/classic-soft-ammx/aga-static >results/classic-Soft-AMMX/aga-static.log
+bin/classic-soft-ammx/aga-shared >results/classic-Soft-AMMX/aga-shared.log
+Set SDL_AMIGA_C2P bm_040
+bin/classic-soft-ammx/aga-static >results/classic-Soft-AMMX/aga-040-static.log
+Set SDL_AMIGA_C2P bm_040
+bin/classic-soft-ammx/aga-shared >results/classic-Soft-AMMX/aga-040-shared.log
+Set SDL_AMIGA_C2P system
+bin/classic-soft-ammx/aga-static >results/classic-Soft-AMMX/aga-system-static.log
+Set SDL_AMIGA_C2P system
+bin/classic-soft-ammx/aga-shared >results/classic-Soft-AMMX/aga-system-shared.log
+Echo DONE >results/classic-Soft-AMMX/finished.txt

@@ -2,9 +2,20 @@
 
 Build and run the [sixteen AmigaShell examples](examples/README.md) to try fullscreen page flipping, YUV playback, partial window updates, sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.15-r13/README.txt) and [shared](release/1.2.15-shared-r13/README.txt) installation instructions.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.15-r14/README.txt) and [shared](release/1.2.15-shared-r14/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/devlog/sdl12-rtg-r13/) · [Static r13](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-r13) · [Shared r13](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-shared-r13)
+[Development blog](https://druid-of-hacra.github.io/devlog/sdl12-rtg-r14/) · [Static r14](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-r14) · [Shared r14](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-shared-r14)
+
+### SDL 1.2.15-RTG r14
+
+- [AGA fullscreen](docs/Classic-68k.md) supports `SDL_DOUBLEBUF` with two chunky buffers and two Intuition screen bitmaps. Check the returned flag and refresh the pixels pointer after each successful flip.
+- SDL can draw the next chunky frame while Intuition displays the previous one. See [Snake and Gravity on WinUAE](validation/2026-12-26-r14/README.txt).
+- [Kalms C2P](docs/C2P.md) now updates partial rectangles on compatible visible screens and preserves pixels outside each rectangle.
+- Set `SDL_AMIGA_C2P` to `bm_040` to try the 040/060 converter. The default stays compatible with the 68020.
+- Packed software blits can copy consecutive rows in one call.
+- RGB565 to BGRX conversion uses two lookup tables. See the [RTG tests](validation/2026-12-26-games-rtg/README.md).
+- An optional `-AMMX` source build targets AC68080. The standard downloads use generic 68k code. Physical board tests are pending.
+- SDL12RTG.library 1.15 keeps the r13 vectors and GCC stack ABI.
 
 ### SDL 1.2.15-RTG r13
 

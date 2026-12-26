@@ -3,7 +3,7 @@ SDL12-RTG: classic Amiga 68k SDL 1.2 fork
 Upstream: https://github.com/AmigaPorts/libSDL12
 Upstream revision: 324f6bc150eea7fbf25a0fb9a4d26f1ef6b9d984
 Fork: https://github.com/DrUiD-of-HaCra/SDL12-RTG
-Branch: rtg-dev. Previous packages: 1.2.15-r12 and 1.2.15-shared-r12.
+Branch: rtg-dev. Previous packages: 1.2.15-r13 and 1.2.15-shared-r13.
 SDL version: 1.2.15. Original LGPL terms: COPYING.
 Release r1 adds the Amiga-specific SDL_AmigaSetWindowZoomBox() extension.
 Original port and author credits remain in README and the source headers.
@@ -19,7 +19,14 @@ Classic 68k test builds (2026-12-26)
   Set SDL_VIDEODRIVER AGA in AmigaShell to select AGA explicitly.
 - Full AGA frames use Mikael Kalms' public domain bitmap converter on
   unobstructed windows with packed rows and width divisible by 32.
-- Partial or obscured updates retain the graphics.library path.
+- Visible packed rectangles use Kalms with masked edge words.
+- Obscured or incompatible updates use the system fallback.
+- SDL_DOUBLEBUF requests two chunky buffers and two Intuition pages.
+- AGA waits before reusing a planar page. RTG swaps stay synchronous.
+- SDL_AMIGA_C2P bm_040 enables a separate converter on 040/060.
+- Packed copies and RGB565 conversion use new generic 68k paths.
+- The experimental -AMMX build is for AC68080 with AMMX only.
+- SDL12RTG.library 1.15 retains the r13 vector table.
 - Set SDL_AMIGA_C2P system before launch to force system conversion.
 - See docs/Classic-68k.md for build commands, limitations and the RTG
   probes for PiStorm and Vampire. The WinUAE throttle profiles exercise
