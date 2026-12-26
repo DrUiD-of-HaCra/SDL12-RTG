@@ -40,6 +40,9 @@
 #include "video/SDL_leaks.h"
 #endif
 #include "mydebug.h"
+#ifdef SDL_CLASSIC_RTG
+#include <proto/dos.h>
+#endif
 
 #if SDL_THREAD_PTH
 #include <pth.h>
@@ -142,8 +145,17 @@ int SDL_InitSubSystem( Uint32 flags )
 #if !SDL_VIDEO_DISABLED
 	/* Initialize the video/event subsystem */
 	if ( (flags & SDL_INIT_VIDEO) && !(SDL_initialized & SDL_INIT_VIDEO) ) {
-		if ( SDL_VideoInit(SDL_getenv("SDL_VIDEODRIVER"),
-		                   (flags&SDL_INIT_EVENTTHREAD)) < 0 ) {
+        const char *driver = SDL_getenv( "SDL_VIDEODRIVER" );
+#ifdef SDL_CLASSIC_RTG
+        // A shared libnix runtime may not inherit the AmigaShell environment.
+        char setting[32];
+        if ( !driver && GetVar( "SDL_VIDEODRIVER", setting, sizeof( setting ), 0 ) > 0 )
+        {
+            driver = setting;
+        }
+#endif
+        if ( SDL_VideoInit( driver, flags & SDL_INIT_EVENTTHREAD ) < 0 )
+        {
 			return(-1);
 		}
 		SDL_initialized |= SDL_INIT_VIDEO;

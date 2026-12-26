@@ -1,0 +1,7 @@
+FailAt 21
+Stack 1048576
+CD Projects:SDL12-RTG/tests
+bin/classic-hard/accelerator-static >results/classic-PiStorm4B/accelerator-static.log
+bin/classic-hard/accelerator-shared >results/classic-PiStorm4B/accelerator-shared.log
+bin/classic-hard/window-updates-static --bench >results/classic-PiStorm4B/bench.log
+Echo DONE >results/classic-PiStorm4B/finished.txt

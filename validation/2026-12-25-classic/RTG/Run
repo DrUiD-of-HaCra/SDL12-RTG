@@ -1,0 +1,38 @@
+FailAt 21
+Stack 1048576
+CD Projects:SDL12-RTG/tests
+bin/SDLTests-baseline --bench results/baseline.csv >results/baseline.log
+bin/SDLTests-fork --check results/fork.csv >results/fork.log
+bin/SDLTests-shared >results/shared.log
+bin/api-macros-static >results/api-macros-static.log
+bin/api-audit-static >results/api-audit-static.log
+bin/migration-static >results/migration-static.log
+bin/rtg-modes-static >results/rtg-modes-static.log
+bin/yuv-static >results/yuv-static.log
+bin/stretch-static >results/stretch-static.log
+bin/surface-bench-static --check >results/surface-bench-static.log
+bin/page-flip-static >results/page-flip-static.log
+bin/rtg-blit-static >results/rtg-blit-static.log
+bin/window-updates-static >results/window-updates-static.log
+bin/ahi-static >results/ahi-static.log
+bin/thread-timer-static >results/thread-timer-static.log
+bin/grab-iconv-static >results/grab-iconv-static.log
+bin/classic-api-static --resident >results/classic-api-static.log
+bin/api-macros-shared >results/api-macros-shared.log
+bin/api-audit-shared >results/api-audit-shared.log
+bin/migration-shared >results/migration-shared.log
+bin/rtg-modes-shared >results/rtg-modes-shared.log
+bin/yuv-shared >results/yuv-shared.log
+bin/stretch-shared >results/stretch-shared.log
+bin/surface-bench-shared --check >results/surface-bench-shared.log
+bin/page-flip-shared >results/page-flip-shared.log
+bin/rtg-blit-shared >results/rtg-blit-shared.log
+bin/window-updates-shared >results/window-updates-shared.log
+bin/ahi-shared >results/ahi-shared.log
+bin/thread-timer-shared >results/thread-timer-shared.log
+bin/grab-iconv-shared >results/grab-iconv-shared.log
+bin/classic-api-shared --resident >results/classic-api-shared.log
+bin/joystick-static >results/joystick-static.log
+bin/joystick-shared >results/joystick-shared.log
+bin/joystick-samples >results/joystick-samples.log
+Echo DONE >results/finished.txt

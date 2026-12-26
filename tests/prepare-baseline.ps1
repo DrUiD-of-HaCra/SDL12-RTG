@@ -1,3 +1,4 @@
+param ( [switch]$SoftFloat )
 $ErrorActionPreference = 'Stop'
 $fork = Split-Path $PSScriptRoot -Parent
 $root = Split-Path (Split-Path $fork -Parent) -Parent
@@ -29,6 +30,21 @@ try
     }
     Copy-Item libSDL.a "$fork\build\baseline\libSDL.a" -Force
     Write-Host 'Built rtg-baseline (68020 + FPU) without changing the SDK.'
+    if ( $SoftFloat )
+    {
+        $override = 'GCCFLAGS := $(subst -mhard-float,-msoft-float,$(GCCFLAGS))'
+        Set-Content -LiteralPath 'soft.mk' -Value $override -Encoding ASCII
+        $args += @( '-f', 'soft.mk' )
+        $ErrorActionPreference = 'Continue'
+        & "$dev\make\ucrt64\bin\mingw32-make.exe" @args -B -j4 all *> "$fork\build\baseline\soft.log"
+        $buildExit = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        if ( $buildExit )
+        {
+            throw 'Soft-float baseline failed. See build/baseline/soft.log.'
+        }
+        Copy-Item libSDL.a "$fork\build\baseline\libSDL-soft.a" -Force
+    }
 }
 finally
 {

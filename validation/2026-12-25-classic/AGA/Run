@@ -1,0 +1,6 @@
+FailAt 21
+Stack 1048576
+CD Projects:SDL12-RTG/tests
+bin/classic-hard/aga-static >results/classic-AGA/aga-static.log
+bin/classic-hard/aga-shared >results/classic-AGA/aga-shared.log
+Echo DONE >results/classic-AGA/finished.txt

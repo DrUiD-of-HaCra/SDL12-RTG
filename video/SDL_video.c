@@ -43,6 +43,9 @@ static VideoBootStrap *bootstrap[] = {
 #endif
 #ifdef SDL_VIDEO_DRIVER_AMIGAOS
 		&CGX_bootstrap,
+#ifdef SDL_CLASSIC_RTG
+		&AGA_bootstrap,
+#endif
 #endif
 
 #if SDL_VIDEO_DRIVER_DUMMY

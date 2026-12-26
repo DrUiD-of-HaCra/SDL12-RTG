@@ -1,4 +1,4 @@
-param ( [ValidateSet( '68020', '68030', '68040', '68060' )][string]$Cpu = '68020', [switch]$Install, [switch]$Shared, [string]$DevRoot = $env:AMIGA_DEV_ROOT )
+param ( [ValidateSet( '68020', '68030', '68040', '68060' )][string]$Cpu = '68020', [switch]$Install, [switch]$Shared, [switch]$SoftFloat, [string]$DevRoot = $env:AMIGA_DEV_ROOT )
 $ErrorActionPreference = 'Stop'
 $amiRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if ( !$DevRoot )
@@ -13,6 +13,12 @@ try
     New-Item -ItemType Directory -Force build | Out-Null
     $config = "cpu=$Cpu; gcc16; O2; hard-float; nix20; classic-no-AMMX"
     $args = @('-f', 'Makefile.windows', "CPU=$Cpu", "PREFX=$($dev.Replace('\','/'))/toolchain", "SHELL=$($dev.Replace('\','/'))/git/usr/bin/sh.exe")
+    $target = $Cpu
+    if ( $SoftFloat )
+    {
+        $target += '-soft'
+        $args += 'FLOAT=soft'
+    }
     if ( $Shared )
     {
         & "$dev\make\ucrt64\bin\mingw32-make.exe" @args -j4 shared > build/shared-build.log
@@ -22,11 +28,25 @@ try
         }
         if ( $Install )
         {
-            Copy-Item "build/shared-$Cpu/libSDL12RTG.a" "$dev/sdk/lib/"
+            Copy-Item "build/shared-$target/libSDL12RTG.a" "$dev/sdk/lib/"
             New-Item -ItemType Directory -Force "$dev/sdk/Libs" | Out-Null
-            Copy-Item "build/shared-$Cpu/SDL12RTG.library" "$dev/sdk/Libs/"
+            Copy-Item "build/shared-$target/SDL12RTG.library" "$dev/sdk/Libs/"
         }
-        Write-Host "Built build/shared-$Cpu/SDL12RTG.library and libSDL12RTG.a"
+        Write-Host "Built build/shared-$target/SDL12RTG.library and libSDL12RTG.a"
+        return
+    }
+    if ( $SoftFloat )
+    {
+        & "$dev\make\ucrt64\bin\mingw32-make.exe" @args -j4 isolated > build/soft-build.log
+        if ( $LASTEXITCODE )
+        {
+            throw 'Soft-float build failed. See build/soft-build.log.'
+        }
+        if ( $Install )
+        {
+            Copy-Item "build/libSDL-$target.a" "$dev/sdk/lib/libSDL.a"
+        }
+        Write-Host "Built build/libSDL-$target.a"
         return
     }
     if ( !(Test-Path build/config.txt) -or [IO.File]::ReadAllText( "$PSScriptRoot\build\config.txt" ) -ne $config )

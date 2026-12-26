@@ -1,0 +1,64 @@
+SDL12-RTG 1.2.15 r13 and SDL12RTG.library 1.14
+=============================================
+
+Development blog
+https://druid-of-hacra.github.io/devlog/sdl12-rtg-r13/
+
+Changes in r13
+--------------
+
+- AGA supports 8-bit fullscreen video on AmigaOS 3.1 or later.
+- SDL checks for RTG modes before selecting CyberGraphX.
+- Full AGA frames use Mikael Kalms' chunky-to-planar converter.
+- Partial and obscured updates use graphics.library.
+- SDL_AMIGA_C2P lets you force system conversion.
+- The Soft drawer supports 68020 and later CPUs without an FPU.
+- UniPad and xbox360w expose two sticks, two triggers and a D-pad.
+- SDL detects up to four game controllers including CD32 and HID.
+- SDL_AMIGA_JOYSTICK offers a CD32 layout for older games.
+- input-check displays extended controller inputs.
+- aga-check tests the palette, screen updates and overlapping windows.
+- gamepad-probe reports controller states in AmigaShell.
+- SDL12RTG.library 1.14 retains the r12 vector table.
+
+Choosing a build
+----------------
+
+Use the top-level files on a 68020 or later with an FPU. Use the Soft
+drawer on a CPU without an FPU or when unsure. Match the application's
+floating-point options to its SDK. A Soft library cannot remove FPU
+instructions already present in an application or another library.
+
+Try AGA
+-------
+
+  Stack 1048576
+  Set SDL_VIDEODRIVER AGA
+  Soft/Examples/aga-check
+  Unset SDL_VIDEODRIVER
+
+On a machine with RTG modes SDL chooses RTG first. The AGA driver
+opens a private 8-plane screen. Request SDL_FULLSCREEN at 8 bpp and
+set the palette with SDL_SetColors. Windowed video, MiniGL and hardware
+page flipping require RTG. Most of the windowed examples need RTG.
+
+Kalms handles full, unobscured frames with a width divisible by 32,
+a zero origin and packed rows. Each plane can have its own address.
+Set SDL_AMIGA_C2P system before startup to use graphics.library for
+all updates. Unset SDL_AMIGA_C2P restores the default next time.
+
+On the WinUAE 68030/50 profile, SDL_Flip at 320x200 took 19.06 ms
+with Kalms and 69.27 ms before integration. This measures presentation
+only. WinUAE 6.0.2 did not reproduce clock scaling for 68040 or 68060.
+Physical board results are still needed.
+
+Try a controller
+----------------
+
+Connect the pad before starting the game. Run Soft/Examples/gamepad-probe
+to inspect the controls, or try input-check on RTG. USB pads require a
+compatible USB stack and driver. Classic joysticks and CD32 pads use
+lowlevel.library V40. Set SDL_AMIGA_JOYSTICK cd32 selects digital
+directions on axes 0 and 1. Unset SDL_AMIGA_JOYSTICK restores the
+default mapping. USB tests used synthetic states and emulated CD32
+input. Physical USB transport remains unverified.

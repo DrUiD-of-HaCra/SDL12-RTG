@@ -1,0 +1,7 @@
+FailAt 21
+Stack 1048576
+CD Projects:SDL12-RTG/tests
+bin/classic-hard/accelerator-static >results/classic-V4/accelerator-static.log
+bin/classic-hard/accelerator-shared >results/classic-V4/accelerator-shared.log
+bin/classic-hard/window-updates-static --bench >results/classic-V4/bench.log
+Echo DONE >results/classic-V4/finished.txt

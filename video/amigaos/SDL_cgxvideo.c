@@ -168,17 +168,27 @@ static void DestroyScreen(_THIS) {
 	GFX_Display = NULL;
 }
 
-static int CGX_Available(void) {
-	struct Library *l;
-
-	l = OpenLibrary("cybergraphics.library", 0L);
-
-	if ( l != NULL ) {
-		D(bug("CGX video device AVAILABLE\n"));
-		CloseLibrary(l);
-	} D(else bug("**CGX video device UNAVAILABLE\n"));
-
-	return (l != NULL);
+// A system can have CGX installed without an active RTG board.
+static int CGX_Available( void )
+{
+    struct Library *CyberGfxBase = OpenLibrary( "cybergraphics.library", 40 );
+    if ( !CyberGfxBase )
+    {
+        return 0;
+    }
+    struct GfxBase *GfxBase = (struct GfxBase *)OpenLibrary( "graphics.library", 39 );
+    ULONG id = INVALID_ID;
+    if ( GfxBase )
+    {
+        do
+        {
+            id = NextDisplayInfo( id );
+        }
+        while ( id != INVALID_ID && !IsCyberModeID( id ) );
+        CloseLibrary( (struct Library *)GfxBase );
+    }
+    CloseLibrary( CyberGfxBase );
+    return id != INVALID_ID;
 }
 
 // Release driver state even if video initialization stopped before opening a window.
@@ -192,25 +202,45 @@ static void CGX_DeleteDevice( SDL_VideoDevice *device )
     }
 }
 
-static SDL_VideoDevice *CGX_CreateDevice(int devindex) {
-	SDL_VideoDevice *device;
-	InitSemaphore(&sem);
-	/* Initialize all variables that we clean on shutdown */
-	device = (SDL_VideoDevice *)malloc(sizeof(SDL_VideoDevice));
-	if ( device ) {
-		memset(device, 0, (sizeof *device));
-		device->hidden = (struct SDL_PrivateVideoData *)
-				malloc((sizeof *device->hidden));
+// Share input, native window access and cursor management between CGX and AGA.
+SDL_VideoDevice *Amiga_CreateDevice( void )
+{
+    InitSemaphore( &sem );
+    SDL_VideoDevice *device = calloc( 1, sizeof( *device ) );
+    if ( device )
+    {
+        device->hidden = calloc( 1, sizeof( *device->hidden ) );
     }
     if ( !device || !device->hidden )
     {
-		D(bug("Unable to create video device!\n"));
-		SDL_OutOfMemory();
-		CGX_DeleteDevice(device);
-		return (0);
-	}
-	memset(device->hidden, 0, sizeof(*device->hidden));
+        SDL_OutOfMemory( );
+        CGX_DeleteDevice( device );
+        return NULL;
+    }
+    device->UpdateMouse = CGX_UpdateMouse;
+#ifdef SDL_CGX_INPUT_GRAB
+    device->GrabInput = CGX_GrabInput;
+#endif
+    device->GetWMInfo = CGX_GetWMInfo;
+    device->FreeWMCursor = amiga_FreeWMCursor;
+    device->CreateWMCursor = amiga_CreateWMCursor;
+    device->ShowWMCursor = amiga_ShowWMCursor;
+    device->WarpWMCursor = amiga_WarpWMCursor;
+    device->CheckMouseMode = amiga_CheckMouseMode;
+    device->InitOSKeymap = amiga_InitOSKeymap;
+    device->PumpEvents = amiga_PumpEvents;
+    device->free = CGX_DeleteDevice;
+    return device;
+}
 
+// Attach the RTG surface and presentation operations.
+static SDL_VideoDevice *CGX_CreateDevice( int devindex )
+{
+    SDL_VideoDevice *device = Amiga_CreateDevice( );
+    if ( !device )
+    {
+        return NULL;
+    }
 
 	/* Set the driver flags */
 	device->handles_any_size = 1;
@@ -220,7 +250,6 @@ static SDL_VideoDevice *CGX_CreateDevice(int devindex) {
 	device->ListModes = CGX_ListModes;
 	device->SetVideoMode = CGX_SetVideoMode;
 	device->ToggleFullScreen = CGX_ToggleFullScreen;
-	device->UpdateMouse = CGX_UpdateMouse;
 #ifdef XFREE86_XV
 	device->CreateYUVOverlay = X11_CreateYUVOverlay;
 #endif
@@ -250,19 +279,6 @@ static SDL_VideoDevice *CGX_CreateDevice(int devindex) {
 	device->SetIcon = CGX_SetIcon;
 	device->SetCaption = CGX_SetCaption;
 	device->IconifyWindow = CGX_IconifyWindow;
-#ifdef SDL_CGX_INPUT_GRAB
-	device->GrabInput = CGX_GrabInput;
-#endif
-	device->GetWMInfo = CGX_GetWMInfo;
-	device->FreeWMCursor = amiga_FreeWMCursor;
-	device->CreateWMCursor = amiga_CreateWMCursor;
-	device->ShowWMCursor = amiga_ShowWMCursor;
-	device->WarpWMCursor = amiga_WarpWMCursor;
-	device->CheckMouseMode = amiga_CheckMouseMode;
-	device->InitOSKeymap = amiga_InitOSKeymap;
-	device->PumpEvents = amiga_PumpEvents;
-
-	device->free = CGX_DeleteDevice;
 
 	return device;
 }

@@ -155,6 +155,7 @@ struct SDL_PrivateVideoData {
 	ULONG native_rgb_format;
     struct MsgPort *swap_port;
     int front_page;
+    int aga_system_c2p;
 };
 
 /* Old variable names */
@@ -208,6 +209,10 @@ extern struct IntuitionBase *IntuitionBase;
 extern struct GfxBase *GfxBase;
 extern struct ExecBase *SysBase;
 extern struct DosLibrary *DOSBase;
+extern unsigned long _sdl_windowaddr;
+
+// Allocate the shared Intuition input and window state.
+SDL_VideoDevice *Amiga_CreateDevice( void );
 
 struct private_hwdata {
 	struct BitMap *bmap;

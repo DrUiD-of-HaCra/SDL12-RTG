@@ -3,10 +3,27 @@ SDL12-RTG: classic Amiga 68k SDL 1.2 fork
 Upstream: https://github.com/AmigaPorts/libSDL12
 Upstream revision: 324f6bc150eea7fbf25a0fb9a4d26f1ef6b9d984
 Fork: https://github.com/DrUiD-of-HaCra/SDL12-RTG
-Branch: rtg-dev. Release tags: 1.2.14-r5 and 1.2.14-shared-r5.
-SDL version: 1.2.14. Original LGPL terms: COPYING.
+Branch: rtg-dev. Previous packages: 1.2.15-r12 and 1.2.15-shared-r12.
+SDL version: 1.2.15. Original LGPL terms: COPYING.
 Release r1 adds the Amiga-specific SDL_AmigaSetWindowZoomBox() extension.
 Original port and author credits remain in README and the source headers.
+
+Classic 68k test builds (2026-12-26)
+-----------------------------------
+- The current source implements SDL 1.2.15. Earlier release notes below
+  describe the corresponding historical builds.
+- Build.cmd -SoftFloat targets 68020 without a hardware FPU. Add -Shared
+  for build/shared-68020-soft/SDL12RTG.library and libSDL12RTG.a.
+- AGA provides 8-plane fullscreen software video on AmigaOS 3.1.
+  CGX remains the first choice when an RTG mode exists. Use
+  Set SDL_VIDEODRIVER AGA in AmigaShell to select AGA explicitly.
+- Full AGA frames use Mikael Kalms' public domain bitmap converter on
+  unobstructed windows with packed rows and width divisible by 32.
+- Partial or obscured updates retain the graphics.library path.
+- Set SDL_AMIGA_C2P system before launch to force system conversion.
+- See docs/Classic-68k.md for build commands, limitations and the RTG
+  probes for PiStorm and Vampire. The WinUAE throttle profiles exercise
+  generic 68k code. Physical board tests are still pending.
 
 Classic SDL 1.2 APIs (2026-12-10)
 --------------------------------
@@ -39,9 +56,9 @@ both linkage modes using the same native grab-iconv client.
 
 Scope
 -----
-Classic AmigaOS 3.x / 68020-68060 with FPU, CGX/Picasso96 and AHI.
+Classic AmigaOS 3.x / 68020-68060, CGX/Picasso96 or AGA, and AHI.
 The default build is 68020 + hardware FPU; no AMMX/Apollo instructions.
-It is not a no-FPU binary, OS4 port, or SDL2 compatibility layer.
+The optional soft-float build uses separate objects and archives.
 
 Baseline tag rtg-baseline preserves the previously working compiler fixes,
 classic build without Apollo assembly, and corrected 16-bit swap/tail copy.

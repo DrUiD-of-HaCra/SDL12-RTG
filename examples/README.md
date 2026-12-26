@@ -1,6 +1,6 @@
 # SDL 1.2 examples for classic AmigaOS
 
-Each C file builds into a standalone AmigaShell program for a 68020 with FPU and an RTG Workbench.
+The default build targets a 68020 with FPU and an RTG Workbench. The r13 downloads also include SoftFloat clients under `Soft/Examples`. For AGA, run `aga-check` from the appropriate Examples drawer. Most windowed examples need RTG.
 
 | Program | What to try |
 |---|---|
@@ -14,7 +14,7 @@ Each C file builds into a standalone AmigaShell program for a 68020 with FPU and
 | [audio-mixer](audio-mixer.c) | Listen for a second note after 800 ms. The main task changes its volume under SDL_LockAudio. |
 | [condition](condition.c) | Watch three workers share a batch of calculations. A signal releases one worker to square 7. A broadcast releases the other two to square 9 and 12. |
 | [worker-timer](worker-timer.c) | Watch AmigaShell print the worker's return value after five 100 ms timer ticks. Each tick posts to a semaphore. The program stops automatically. |
-| [input-check](input-check.c) | Move the marker with a joystick or CD32 pad. The lights show button states in SDL index order. Press Space to grab or release the mouse. Keep moving in one direction to wrap the marker around the window. |
+| [input-check](input-check.c) | Move the green marker with a joystick, CD32 pad, left stick or D-pad. On [USB gamepads](../docs/SDL12-gamepads.md) the orange dot tracks the right stick and the bars show both triggers. The lights follow SDL button order. Space grabs or releases the mouse. |
 | [grab-iconv](grab-iconv.c) | Read the Unicode code points for “Łódź” in the Shell. Click the window to confine or release the pointer. |
 | [cursor-warp](cursor-warp.c) | Move the crosshair, then press Space to return it to the centre of the window. |
 | [workbench-window](workbench-window.c) | Type a letter with Shift and read its Unicode value in the Shell. Press I to iconify, then double-click the blue Workbench icon to restore the window. The Shell also shows the current Intuition window address and any forwarded IDCMP events. |

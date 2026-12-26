@@ -1,0 +1,18 @@
+FailAt 21
+Stack 1048576
+CD Projects:SDL12-RTG/tests
+bin/classic-soft/accelerator-static --no-fpu >results/classic-Soft/accelerator-static.log
+bin/classic-soft/window-updates-static >results/classic-Soft/window-updates-static.log
+bin/classic-soft/rtg-modes-static >results/classic-Soft/rtg-modes-static.log
+bin/classic-soft/ahi-static >results/classic-Soft/ahi-static.log
+bin/classic-soft/accelerator-shared --no-fpu >results/classic-Soft/accelerator-shared.log
+bin/classic-soft/window-updates-shared >results/classic-Soft/window-updates-shared.log
+bin/classic-soft/rtg-modes-shared >results/classic-Soft/rtg-modes-shared.log
+bin/classic-soft/ahi-shared >results/classic-Soft/ahi-shared.log
+bin/classic-soft/window-updates-static --bench >results/classic-Soft/bench.log
+bin/classic-soft/baseline --bench results/classic-Soft/baseline.csv >results/classic-Soft/baseline.log
+bin/classic-soft/sdl-tests --check results/classic-Soft/fork.csv >results/classic-Soft/sdl-tests.log
+Set SDL_VIDEODRIVER AGA
+bin/classic-soft/aga-static >results/classic-Soft/aga-static.log
+bin/classic-soft/aga-shared >results/classic-Soft/aga-shared.log
+Echo DONE >results/classic-Soft/finished.txt

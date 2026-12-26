@@ -2,9 +2,21 @@
 
 Build and run the [sixteen AmigaShell examples](examples/README.md) to try fullscreen page flipping, YUV playback, partial window updates, sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.15-r12/README.txt) and [shared](release/1.2.15-shared-r12/README.txt) installation instructions.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.15-r13/README.txt) and [shared](release/1.2.15-shared-r13/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/sdl12-rtg/) · [Static r12](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-r12) · [Shared r12](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-shared-r12)
+[Development blog](https://druid-of-hacra.github.io/devlog/sdl12-rtg-r13/) · [Static r13](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-r13) · [Shared r13](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-shared-r13)
+
+### SDL 1.2.15-RTG r13
+
+- [AGA](docs/Classic-68k.md) supports 8-bit fullscreen video on AmigaOS 3.1 or later. Available RTG modes still take priority.
+- The [Kalms converter](docs/C2P.md) handles compatible full frames. Partial updates and covered windows use graphics.library.
+- The optional `Soft` build supports 68020 and later CPUs without an FPU. Both downloads retain the FPU build.
+- SDL12RTG.library 1.14 retains the r12 vector table.
+- The [AGA timings](validation/2026-12-26-c2p/README.md) cover seven display sizes. WinUAE did not reproduce frequency scaling for 68040 or 68060.
+
+- [UniPad and xbox360w](docs/SDL12-gamepads.md) expose both sticks, two triggers, a D-pad hat and individual buttons through the SDL 1.2 joystick API on AmigaOS 3.1 and later.
+- SDL detects up to four controllers, including digital joysticks, CD32 pads and analogue HID ports through lowlevel.library. USB is optional.
+- Set `SDL_AMIGA_JOYSTICK` to `cd32` in AmigaShell for games that expect digital directions on the first two axes. The [input-check example](examples/input-check.c) displays the extended controls.
 
 ### SDL 1.2.15-RTG r12
 

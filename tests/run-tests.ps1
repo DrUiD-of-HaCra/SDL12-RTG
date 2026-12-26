@@ -98,6 +98,8 @@ foreach ( $kind in $variants )
     [IO.File]::WriteAllText( "$PSScriptRoot\results\classic-api-$kind.log", '' )
     $moduleArg = if ( $Shared ) { ' --resident' } else { '' }
     $script += "bin/classic-api-$kind$moduleArg >results/classic-api-$kind.log`n"
+    [IO.File]::WriteAllText( "$PSScriptRoot\results\gamepad-$kind.log", '' )
+    $script += "bin/gamepad-$kind --fixture >results/gamepad-$kind.log`n"
 }
 $joystickTests = $variants + 'samples'
 $joyReady = "$PSScriptRoot\results\joystick-ready.txt"
@@ -250,6 +252,12 @@ foreach ( $kind in $variants )
     if ( $log -notmatch '(?m)^PASS grab and iconv client completed\s*$' -or $log -match '(?m)^FAIL' )
     {
         throw "Grab/iconv client failed: $kind"
+    }
+    $pads = [IO.File]::ReadAllText( "$PSScriptRoot\results\gamepad-$kind.log" )
+    Write-Host $pads
+    if ( !$pads.TrimEnd( ).EndsWith( 'PASS gamepad' ) -or $pads -match '(?m)^FAIL' )
+    {
+        throw "Gamepad test failed: $kind"
     }
 }
 foreach ( $kind in $joystickTests )

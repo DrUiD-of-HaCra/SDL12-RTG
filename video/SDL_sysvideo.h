@@ -381,6 +381,9 @@ extern VideoBootStrap ph_bootstrap;
 #endif
 #ifdef ENABLE_CYBERGRAPHICS
 extern VideoBootStrap CGX_bootstrap;
+#ifdef SDL_CLASSIC_RTG
+extern VideoBootStrap AGA_bootstrap;
+#endif
 #endif
 #if SDL_VIDEO_DRIVER_EPOC
 extern VideoBootStrap EPOC_bootstrap;

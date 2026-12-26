@@ -1,0 +1,77 @@
+{
+  "environment": "WinUAE 68060, JIT 0 KiB, host wall time, 640x480 RAM surfaces",
+  "target": "68020 + FPU; GCC16; O2; nix20",
+  "correctness_cases": 1910,
+  "checksums_match": true,
+  "measurements": [
+    {
+      "test": "XRGB-to-RGBX",
+      "baseline_ms": 553.241638,
+      "fork_ms": 31.424885,
+      "speedup": 17.60520803815193,
+      "checksum": "2996857797"
+    },
+    {
+      "test": "RGBX-to-XRGB",
+      "baseline_ms": 554.34683,
+      "fork_ms": 31.604349,
+      "speedup": 17.540207203761735,
+      "checksum": "1865394117"
+    },
+    {
+      "test": "XRGB-to-BGRX",
+      "baseline_ms": 553.577143,
+      "fork_ms": 55.115108,
+      "speedup": 10.044018112057405,
+      "checksum": "477071813"
+    },
+    {
+      "test": "RGBX-to-XBGR",
+      "baseline_ms": 549.606064,
+      "fork_ms": 54.971144,
+      "speedup": 9.998083066999659,
+      "checksum": "407941061"
+    },
+    {
+      "test": "XRGB-copy",
+      "baseline_ms": 5.209147,
+      "fork_ms": 5.376308,
+      "speedup": 0.9689078453094577,
+      "checksum": "2594660037"
+    },
+    {
+      "test": "32-to-565",
+      "baseline_ms": 91.886566,
+      "fork_ms": 98.184186,
+      "speedup": 0.9358591209382742,
+      "checksum": "3200656669"
+    },
+    {
+      "test": "colorkey-32",
+      "baseline_ms": 657.933206,
+      "fork_ms": 54.932554,
+      "speedup": 11.977109347582855,
+      "checksum": "2996857797"
+    },
+    {
+      "test": "per-pixel-alpha",
+      "baseline_ms": 1126.571269,
+      "fork_ms": 243.815365,
+      "speedup": 4.62059177033408,
+      "checksum": "2056708877"
+    },
+    {
+      "test": "surface-alpha",
+      "baseline_ms": 991.557404,
+      "fork_ms": 109.366784,
+      "speedup": 9.066348737108335,
+      "checksum": "4033923397"
+    }
+  ],
+  "sha256": {
+    "build\\baseline\\libSDL.a": "37a52b5787bc161f2e7bf95f242520bb6b00e6b358758e3abbae1e2025bca370",
+    "libSDL.a": "c6416f552fb967516d8ae603752d3ffffff09b918bec7b8f41dd15e8214e56d6",
+    "tests\\bin\\SDLTests-baseline": "55ede80c90141d1abb02f67503f75c146fa3b5aca1ef22f5e45cf4663ccc6ff2",
+    "tests\\bin\\SDLTests-fork": "5d1dff9bbf9749bf0598cd682b2047c36d28a77b92cf23b54e3085eb91eb3e15"
+  }
+}

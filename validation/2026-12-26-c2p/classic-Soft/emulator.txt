@@ -1,0 +1,21 @@
+CFG cpu_model => 200
+68020
+CFG fpu_model => 404
+CFG cachesize => 200
+0
+CFG gfxcard_size => 200
+32
+CFG cpu_throttle => 200
+0.0
+CFG cpu_speed => 200
+max
+CFG cpu_frequency => 404
+CFG cpu_multiplier => 404
+CFG cpu_cycle_exact => 200
+false
+CFG cpu_memory_cycle_exact => 200
+false
+CFG blitter_cycle_exact => 200
+false
+CFG chipset => 200
+aga

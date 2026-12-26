@@ -1,0 +1,4 @@
+window bpp=8 pitch=320 fmt=12
+window bpp=16 pitch=640 fmt=12
+window bpp=32 pitch=1276 fmt=12
+PASS window updates

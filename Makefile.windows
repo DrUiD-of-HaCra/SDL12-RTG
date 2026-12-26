@@ -7,17 +7,20 @@ AR := $(PREFX)/bin/m68k-amigaos-ar.exe
 RL := $(PREFX)/bin/m68k-amigaos-ranlib.exe
 SHELL := C:/Ami/dev/git/usr/bin/sh.exe
 CPU := 68020
-GCCFLAGS := -I./include -I./include/SDL -O2 -fomit-frame-pointer -mcpu=$(CPU) -mhard-float -mcrt=nix20 -std=gnu99 -fcommon -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -DNOIXEMUL -D_HAVE_STDINT_H -DNO_AMIGADEBUG
+FLOAT := hard
+TARGET := $(CPU)$(if $(filter soft,$(FLOAT)),-soft)
+ABI := -mcpu=$(CPU) -m$(FLOAT)-float -mcrt=nix20
+GCCFLAGS := -I./include -I./include/SDL -O2 -fomit-frame-pointer $(ABI) -std=gnu99 -fcommon -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -DNOIXEMUL -D_HAVE_STDINT_H -DNO_AMIGADEBUG
 GOBJS := $(filter-out %.ao,$(GOBJS))
 GCCDEFINES += -DSDL_CLASSIC_RTG
-CLASSIC_API_OBJS := cpuinfo/SDL_cpuinfo.go file/SDL_loadso_amiga.go
+CLASSIC_API_OBJS := cpuinfo/SDL_cpuinfo.go file/SDL_loadso_amiga.go video/amigaos/SDL_aga.go video/amigaos/SDL_aga_kalms.go
 GOBJS += $(CLASSIC_API_OBJS)
 libSDL.a: $(CLASSIC_API_OBJS)
 $(filter %.go,$(GOBJS)): include/SDL/SDL_endian.h include/SDL/SDL_version.h
 
 # Rebuild the fallback conversions when the CRT feature list changes.
 stdlib/SDL_string.go: include/SDL/SDL_config_amigaos.h
-video/amigaos/SDL_cgxvideo.go video/amigaos/SDL_cgximage.go video/amigaos/SDL_cgxaccel.go: video/amigaos/SDL_cgxvideo.h
+video/amigaos/SDL_aga.go video/amigaos/SDL_cgxvideo.go video/amigaos/SDL_cgximage.go video/amigaos/SDL_cgxaccel.go: video/amigaos/SDL_cgxvideo.h
 
 # These private structures must agree across the static archive.
 audio/SDL_audio.go audio/SDL_mixer.go audio/amigaos/SDL_ahiaudio.go: audio/SDL_sysaudio.h
@@ -25,9 +28,10 @@ audio/amigaos/SDL_ahiaudio.go: audio/amigaos/SDL_ahiaudio.h
 SDL_error.go thread/amigaos/SDL_thread.go thread/amigaos/SDL_systhread.go: SDL_error_c.h
 thread/amigaos/SDL_thread.go thread/amigaos/SDL_systhread.go: thread/amigaos/SDL_amigathread.h thread/SDL_thread_c.h
 thread/amigaos/SDL_syssem.go thread/amigaos/SDL_syscond.go: thread/amigaos/SDL_wait.h
+joystick/SDL_sysjoystick.go: joystick/amiga/unipad.h joystick/amiga/xbox360w.h
 
 # Keep resident-code objects separate from the ordinary SDK archive.
-SHAREDDIR := build/shared-$(CPU)
+SHAREDDIR := build/shared-$(TARGET)
 .DELETE_ON_ERROR:
 SHAREDOBJ := $(patsubst %.go,$(SHAREDDIR)/%.o,$(filter-out stdlib/SDL_iconv_string.go,$(filter %.go,$(GOBJS))))
 $(SHAREDDIR)/%.o: %.c
@@ -39,7 +43,7 @@ $(SHAREDDIR)/%.o: %.c
 EXPORTOBJ := $(SHAREDDIR)/SDL12RTG-support/export-SDL12RTG.o
 $(SHAREDDIR)/SDL12RTG.a $(EXPORTOBJ) &: shared/SDL12RTG.def $(PREFX)/bin/mkstub
 	mkdir -p "$(SHAREDDIR)"
-	cd "$(SHAREDDIR)" && LIB_MODE="-mcrt=nix20 -mcpu=$(CPU) -mhard-float" $(SHELL) -e -o pipefail "$(PREFX)/bin/mkstub" SDL12RTG ../../shared/SDL12RTG.def
+	cd "$(SHAREDDIR)" && LIB_MODE="$(ABI)" $(SHELL) -e -o pipefail "$(PREFX)/bin/mkstub" SDL12RTG ../../shared/SDL12RTG.def
 	test -s "$(SHAREDDIR)/SDL12RTG.a" && test -s "$(EXPORTOBJ)"
 
 $(SHAREDDIR)/thread-entry.o: shared/thread-entry.s
@@ -69,16 +73,16 @@ $(SHAREDDIR)/libSDL12RTG.a: $(SHAREDDIR)/SDL12RTG.a $(SHAREDDIR)/error-import.o 
 
 $(SHAREDDIR)/init_shared.o: shared/libnix/init_shared.c
 	mkdir -p "$(@D)"
-	$(CC) -resident -mcpu=$(CPU) -mhard-float -mcrt=nix20 -fno-builtin -fno-strict-aliasing -c $< -o $@
+	$(CC) -resident $(ABI) -fno-builtin -fno-strict-aliasing -c $< -o $@
 
 $(SHAREDDIR)/SDL12RTG.library: Makefile.windows $(SHAREDOBJ) $(SHAREDDIR)/thread-entry.o $(EXPORTOBJ) $(SHAREDDIR)/init_shared.o
-	cd "$(SHAREDDIR)" && $(CC) -s -shared -nostartfiles -mcrt=nix20 -mcpu=$(CPU) -mhard-float init_shared.o $(SHAREDOBJ:$(SHAREDDIR)/%=%) thread-entry.o SDL12RTG-support/export-SDL12RTG.o -lm -o SDL12RTG.library
+	cd "$(SHAREDDIR)" && $(CC) -s -shared -nostartfiles $(ABI) init_shared.o $(SHAREDOBJ:$(SHAREDDIR)/%=%) thread-entry.o SDL12RTG-support/export-SDL12RTG.o -lm -o SDL12RTG.library
 
 .PHONY: shared
 shared: $(SHAREDDIR)/libSDL12RTG.a $(SHAREDDIR)/SDL12RTG.library
 
 # Keep the optional client archive separate from any system GL installation.
-GLDIR := build/minigl-$(CPU)
+GLDIR := build/minigl-$(TARGET)
 GLHEADERS := include/SDL/SDL_minigl.h include/SDL/SDL_glprocs.h
 video/amigaos/SDL_cgxgl.go: $(GLHEADERS) video/amigaos/SDL_minigl_table.h video/amigaos/SDL_cgxgl_c.h
 video/SDL_video.go video/amigaos/SDL_cgxvideo.go: video/amigaos/SDL_cgxgl_c.h
@@ -89,3 +93,27 @@ $(GLDIR)/libGL.a: shared/minigl-client.c $(GLHEADERS) include/SDL/SDL_opengl.h
 	$(AR) rcs $@ $(GLDIR)/minigl-client.o
 
 all shared: $(GLDIR)/libGL.a
+
+# Never mix soft-float objects with the default in-tree GCC objects.
+SOFTDIR := build/static-$(TARGET)
+# The register-only converter is position independent and uses no FPU instructions.
+video/amigaos/SDL_aga_kalms.go $(SOFTDIR)/video/amigaos/SDL_aga_kalms.o $(SHAREDDIR)/video/amigaos/SDL_aga_kalms.o: video/amigaos/SDL_aga_kalms.s
+	mkdir -p "$(@D)"
+	"$(PREFX)/bin/vasmm68k_mot.exe" -quiet -Fhunk -m68020 "-I$(PREFX)/m68k-amigaos/ndk-include" -o "$@" "$<"
+
+SOFTOBJ := $(patsubst %.go,$(SOFTDIR)/%.o,$(filter %.go,$(GOBJS))) $(SOFTDIR)/SDL_lutstub.o
+$(SOFTDIR)/%.o: %.c
+	mkdir -p "$(@D)"
+	$(CC) $(GCCFLAGS) $(GCCDEFINES) -MMD -MP -c $< -o $@
+
+$(SOFTDIR)/SDL_lutstub.o: SDL_lutstub.s
+	mkdir -p "$(@D)"
+	$(AS) -m$(CPU) $< -o $@
+
+-include $(SOFTOBJ:.o=.d)
+build/libSDL-$(TARGET).a: $(SOFTOBJ)
+	$(AR) rcs $@.tmp $^
+	mv -f $@.tmp $@
+
+.PHONY: isolated
+isolated: build/libSDL-$(TARGET).a $(GLDIR)/libGL.a

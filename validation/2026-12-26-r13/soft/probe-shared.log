@@ -1,0 +1,11 @@
+Exec 40.10
+lowlevel.library 40.35
+--- sample 1 ---
+unipad.state absent
+xbox360w.state absent
+  lowlevel[0]=40000000 unknown
+  lowlevel[1]=40000000 unknown
+  lowlevel[2]=00000000 unavailable
+  lowlevel[3]=40000000 unknown
+SDL joysticks=1
+  SDL[0] Port 2 Amiga Joystick axes=0,0 buttons=00

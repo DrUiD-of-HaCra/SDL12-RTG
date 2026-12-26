@@ -1,0 +1,22 @@
+AttnFlags=80ff
+AGA 320x200x8 pitch=320 mode=00021000
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+AGA 319x199x8 pitch=320 mode=00021000
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+AGA 640x400x8 pitch=640 mode=00029004
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+AGA 320x200x8 pitch=320 mode=00021000
+palette verified
+full frame submitted
+rectangles submitted
+pixels verified
+PASS AGA

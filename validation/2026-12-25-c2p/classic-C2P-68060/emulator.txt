@@ -1,0 +1,9 @@
+CFG cpu_model => 200
+68060
+CFG fpu_model => 200
+68060
+CFG cachesize => 200
+0
+CFG gfxcard_size => 404
+CFG cpu_throttle => 200
+0.0
