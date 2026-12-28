@@ -1,74 +1,74 @@
-# Audyt funkcjonalny SDL 1.2.15-RTG
+# SDL 1.2.15-RTG functional audit
 
-23 grudnia 2026, wydanie r12. [Tabela 234 nazw](SDL-API-matrix.md)
-i [wyniki WinUAE](../validation/2026-12-23-r12/README.txt).
+Release r12, 23 December 2026. [Table of 234 names](SDL-API-matrix.md)
+and [WinUAE results](../validation/2026-12-23-r12/README.txt).
 
-## Jak czytać wyniki
+## Reading the results
 
-Punktem wyjścia jest [porównanie z SDL 1.2.15](SDL-1.2.15-audit.md).
-Liczymy unikalne nazwy z deklaracji SDLCALL w publicznych nagłówkach,
-łącznie z deklaracjami warunkowymi. Rozszerzenia Amigi i wejścia OpenGL
-rozwiązywane przez MiniGL mają osobny zakres.
+The audit starts with the [SDL 1.2.15 comparison](SDL-1.2.15-audit.md).
+It counts unique names from SDLCALL declarations in public headers,
+including conditional declarations. Amiga extensions and OpenGL
+entry points resolved through MiniGL have separate coverage.
 
-| Status | Liczba | Co potwierdzono |
+| Status | Count | Evidence |
 |---|---:|---|
-| both | 199 | Symbol jest w obu archiwach. Klienci obu wariantów odwołują się do niego i mają wynik PASS. |
-| partial | 5 | Testy obejmują część funkcjonalności. Ograniczenia opisano poniżej. |
-| macro | 26 | Preprocesor udostępnia makro. Próby funkcjonalne wykonuje klient api-macros. |
-| N/A | 4 | SDL_InitQuickDraw, SDL_RegisterApp, SDL_UnregisterApp i SDL_SetModuleHandle dotyczą Mac OS lub Windows. |
+| both | 199 | Both archives define the symbol. Clients of both variants reference it and report PASS. |
+| partial | 5 | Tests cover some functionality. See the limitations below. |
+| macro | 26 | The preprocessor supplies a macro. The api-macros client tests its behaviour. |
+| N/A | 4 | SDL_InitQuickDraw, SDL_RegisterApp, SDL_UnregisterApp and SDL_SetModuleHandle apply to Mac OS or Windows. |
 
-Dla 204 funkcji sprawdzono definicje w libSDL.a i libSDL12RTG.a.
-Kolumny klientów wskazują odwołania w plikach obiektowych po optymalizacji,
-w tym wywołania w ścieżkach błędów. PASS dotyczy całego scenariusza.
-Wywołanie warunkowe mogło się nie wykonać. Zestawienie nie dowodzi
-zgodności każdej sygnatury ABI ani pokrycia wszystkich kombinacji argumentów.
-Dla makr tabela wskazuje bezpośrednio kod klienta, ponieważ kompilator może
-zastąpić wywołanie kodem w miejscu użycia.
+The audit checked definitions for 204 functions in libSDL.a and libSDL12RTG.a.
+Client columns show references in optimized object files, including calls
+on error paths. PASS applies to the whole scenario. Conditional calls
+may never have run. The table cannot establish compatibility for every
+ABI signature or coverage of every argument combination.
+For macros the table points directly to client code because the compiler
+can expand a call inline.
 
-## Ograniczenia
+## Limitations
 
-- [SDL_KillThread](../thread/amigaos/SDL_systhread.c) wysyła CTRL-C.
-  [Kod wspólny](../thread/amigaos/SDL_thread.c) czeka na zakończenie
-  wątku. Wątek ignorujący sygnał może zablokować wywołującego.
-- SDL_SetGamma i SDL_SetGammaRamp korzystają z korekcji programowej.
-  [Test okna](../tests/classic-api.c) sprawdza piksele w RPort.
-  Przełączanie stron wyklucza niestandardową rampę.
-- SDL_GL_SwapBuffers działa w testach MiniGL. Osobny test RGB na
-  QuarkTex NG pokazał poprzednią klatkę. Przyczyna pojedynczego
-  zatrzymania Wazp3D pozostaje nieznana. [Pomiary r11](../validation/2026-12-21-r11/README.txt)
-  dokumentują oba przypadki. Tabela dla MiniGL korzysta z tych wcześniejszych
-  prób na Wazp3D, pozostałe logi pochodzą z bieżącego audytu.
+- [SDL_KillThread](../thread/amigaos/SDL_systhread.c) sends CTRL-C.
+  The [common code](../thread/amigaos/SDL_thread.c) waits for the thread to exit.
+  A thread that ignores the signal can block the caller.
+- SDL_SetGamma and SDL_SetGammaRamp use software correction.
+  The [window test](../tests/classic-api.c) checks RPort pixels.
+  Page flipping excludes custom gamma ramps.
+- SDL_GL_SwapBuffers works in the MiniGL tests. A separate RGB test on
+  QuarkTex NG showed the previous frame. The cause of a single Wazp3D
+  stall remains unknown. The [r11 measurements](../validation/2026-12-21-r11/README.txt)
+  document both cases. The MiniGL entries use those earlier Wazp3D
+  tests. The other logs come from this audit.
 
 ## CD Audio
 
-[Sterownik](../SDL_syscdrom.c) korzysta z HD_SCSICMD. Wybiera jeden
-napęd pod adresem uaescsi.device:0 lub wskazanym w SDL_CDROM.
-[Instrukcja i przykład](CD-Audio.md) opisują konfigurację AmigaOS.
+The [driver](../SDL_syscdrom.c) uses HD_SCSICMD. It selects a single drive at
+uaescsi.device:0 or the address specified in SDL_CDROM.
+The [guide and example](CD-Audio.md) cover AmigaOS configuration.
 
-[Klient CD](../tests/cd-audio.c) potwierdził wykrywanie, pustą tackę,
-odczyt spisu ścieżek, pauzę, wznowienie, zatrzymanie i ponowne otwarcie
-na obrazach CUE w WinUAE. Obraz mieszany zaczynał się od danych.
-SDL_CDEject pozostaje częściowo sprawdzone. WinUAE przyjął komendę,
-lecz po 600 ms biblioteka wciąż odczytała CD_STOPPED zamiast CD_TRAYEMPTY.
-Nie potwierdzono wysunięcia tacki ani słyszalnego dźwięku na sprzęcie.
+The [CD client](../tests/cd-audio.c) verified detection, an empty tray,
+table of contents reads, pause, resume, stop and reopening
+with CUE images in WinUAE. The mixed image started with a data track.
+SDL_CDEject remains partially verified. WinUAE accepted the command,
+but 600 ms later the library still read CD_STOPPED instead of CD_TRAYEMPTY.
+Physical tray ejection and audible playback on hardware remain unverified.
 
-W [SDL_cdrom.c](../SDL_cdrom.c) poprawiono następujące przypadki.
+The fixes in [SDL_cdrom.c](../SDL_cdrom.c) address the following cases.
 
-- Ujemny indeks mógł doprowadzić do wywołania pustego wskaźnika Open.
-- Pozycja na końcu płyty mogła wyprowadzić wyszukiwanie poza tablicę ścieżek.
-- Nieudany odczyt spisu ścieżek pozostawiał niespójny stan uchwytu.
-- Ujemne argumenty i przepełnienia przy dodawaniu parametrów odtwarzania mogły prowadzić do nieprawidłowego zakresu.
-- Resume i Stop gubiły kod błędu sterownika. Pause, Resume i Stop ignorowały błąd zapytania o stan.
-- Zamknięcie starszego uchwytu kasowało inny, domyślny uchwyt.
+- A negative index could call a null Open pointer.
+- A position at the end of the disc could send a search past the track array.
+- A failed table of contents read left the handle in an inconsistent state.
+- Negative arguments and overflow when adding playback parameters could produce an invalid range.
+- Resume and Stop lost the driver error code. Pause, Resume and Stop ignored status query failures.
+- Closing an older handle cleared a different default handle.
 
-Oba warianty sprawdzają brak inicjalizacji, błędne indeksy i brak
-otwartego napędu. Statyczny [klient](../tests/api-audit.c) podstawia
-prywatną tabelę operacji. Symuluje ścieżkę danych, dwie ścieżki audio,
-koniec płyty i błędy transportu. Nie wysyła poleceń do sprzętu.
+Both builds test missing initialization, invalid indices and the absence
+of an open drive. The static [client](../tests/api-audit.c) substitutes
+a private operations table. It simulates a data track, two audio tracks,
+the end of the disc and transport errors without sending commands to hardware.
 
-## Powtórzenie
+## Reproducing the audit
 
-W katalogu projektu z narzędziami AmigaDev uruchom kolejno
+Run these commands in order from the project directory with the AmigaDev tools.
 
 ```powershell
 .\build.ps1
@@ -82,7 +82,7 @@ W katalogu projektu z narzędziami AmigaDev uruchom kolejno
 python tests/audit-api.py
 ```
 
-[Generator](../tests/audit-api.py) odczytuje wyniki z tests/results i build/cdda,
-kompiluje klientów do plików obiektowych i zapisuje tabelę w docs.
-Nazwy testów odpowiadają plikom w tests. Klient sdl-tests używa fork.log,
-shared-client używa shared.log. Dla MiniGL wymagane są zachowane logi r11.
+The [generator](../tests/audit-api.py) reads results from tests/results and build/cdda,
+compiles clients to object files and writes the table to docs.
+Test names match files in tests. The sdl-tests client uses fork.log,
+shared-client uses shared.log and MiniGL requires the saved r11 logs.

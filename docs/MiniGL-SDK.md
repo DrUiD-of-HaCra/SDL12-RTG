@@ -1,10 +1,10 @@
-# Opcjonalny MiniGL w SDL12-RTG
+# Optional MiniGL support in SDL12-RTG
 
-SDK testowe SDL 1.2.15-RTG r11 dla AmigaOS 3.x, RTG, GCC 16, stosowego ABI 68k i FPU. Biblioteki zbudowano dla 68020. Klient 68060 może użyć tych samych archiwów. Obowiązuje licencja SDL z pliku `COPYING`. Pakiet nie zawiera sterowników 3D.
+This SDL 1.2.15-RTG r11 test SDK targets AmigaOS 3.x, RTG, GCC 16, the 68k stack ABI and an FPU. The libraries target the 68020. A 68060 client can use the same archives. The SDL licence in `COPYING` applies. The package excludes 3D drivers.
 
-## Budowanie
+## Building
 
-W katalogu repozytorium wykonaj w PowerShellu poniższe polecenia. Skrypt testowy buduje klientów z rozpakowanego `build/minigl-sdk.zip`. Instalacja we wspólnym SDK pozostaje bez zmian.
+Run the following commands in PowerShell from the repository root. The test script builds clients from the extracted `build/minigl-sdk.zip` and leaves the shared SDK installation unchanged.
 
 ```powershell
 .\build.ps1
@@ -12,7 +12,7 @@ W katalogu repozytorium wykonaj w PowerShellu poniższe polecenia. Skrypt testow
 .\tests\build-minigl.ps1
 ```
 
-W katalogu rozpakowanego SDK możesz zbudować przykład z wiersza poleceń. Poniższe komendy zakładają toolchain w PATH. Dla 68060 zamień `-mcpu=68020` na `-mcpu=68060`.
+To build the example from the extracted SDK directory, put the toolchain on PATH and run the commands below. For a 68060, replace `-mcpu=68020` with `-mcpu=68060`.
 
 ```text
 m68k-amigaos-gcc -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H -Iinclude examples/minigl.c lib/libSDL.a -lm -o static-proc
@@ -21,7 +21,7 @@ m68k-amigaos-gcc -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STD
 m68k-amigaos-gcc -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H -Iinclude -DLINK_GL examples/minigl.c lib/libGL.a lib/libSDL12RTG.a -lm -o shared-link
 ```
 
-Wariant shared wymaga odpowiadającego mu `Libs/SDL12RTG.library` w amigowym `LIBS:`. Wektory `shared/SDL12RTG.def` pozostały bez zmian. Przykład sam otwiera cybergraphics.library od wersji 40, a w próbie wejścia intuition.library od 39. Do pomiaru VRAM używa Picasso96API na pierwszej karcie. Tryb cycles wymaga działającego AHI.
+The shared variant requires the matching `Libs/SDL12RTG.library` in the Amiga’s `LIBS:`. The vectors in `shared/SDL12RTG.def` are unchanged. The example opens cybergraphics.library V40 or later and, for the input test, intuition.library V39 or later. It measures VRAM on the first board with Picasso96API. The cycles mode requires working AHI.
 
 ```text
 Stack 1048576
@@ -33,30 +33,30 @@ shared-proc cycles
 shared-proc input
 ```
 
-## Kontrakt aplikacji
+## Using MiniGL in an application
 
-- Po `SDL_Init` ustaw `SDL_GL_DEPTH_SIZE` na 16 i `SDL_GL_DOUBLEBUFFER` na 1. Utwórz tryb 320 × 200, 16 bpp z `SDL_OPENGL`. Pełny ekran wymaga też `SDL_FULLSCREEN`.
-- SDL otwiera `minigl.library` dopiero przy żądaniu GL lub jawnym `SDL_GL_LoadLibrary( NULL )`. Własną ścieżkę podaj przed pierwszym otwarciem. Używaj wyłącznie zgodnej biblioteki MiniGL. Ponowny wybór innej ścieżki wymaga zamknięcia wideo.
-- Minimum dla lokalnego ABI to MiniGL Classic 29.1, wersja tablicy 5 i co najmniej 840 bajtów. Wersja 29.0 ma za krótką tablicę. Classic wymaga działającego Warp3D. Przetestowano Wazp3D oraz osobną bibliotekę MiniGL 30.0 z QuarkTex NG 1.2 beta 2. Samo otwarcie kontekstu nie potwierdza akceleracji.
-- Po nieudanym `SDL_SetVideoMode` zapisz `SDL_GetError( )`. W testowanych przypadkach wystarczyło ponowne `SDL_SetVideoMode( 320, 200, 16, SDL_SWSURFACE )`. Używaj nowego wskaźnika. Tryb auto to decyzja aplikacji.
-- Pobierz adresy przez `SDL_GL_GetProcAddress` po utworzeniu kontekstu. Alternatywnie połącz jawnie `lib/libGL.a` i wywołaj `SDL_MiniGL_Bind( )` przed pierwszym wywołaniem gl*. Sprawdź wynik równy zero. Archiwum buforuje adresy w EXE. Nie wymaga importu MiniGL, GLU ani nagłówków hosta.
-- Jeden kontekst na urządzenie SDL. Przed zmianą trybu usuń tekstury. Po każdej zmianie pobierz adresy lub wykonaj Bind ponownie i odbuduj tekstury. Nie używaj starych adresów po wyjściu z GL. Prezentuj przez jedno `SDL_GL_SwapBuffers( )` na klatkę. HUD CPU może korzystać z osobnej powierzchni.
-- Atrybuty czytaj przez `SDL_GL_GetAttribute` i sprawdzaj wynik. Classic 29.1 zwracał zera także przy działającym teście Z. Dla takich odczytów głębi i podwójnego buforowania SDL zgłasza brak wiarygodnych danych. QuarkTex zgłosił głębię 24 i double buffer 0. Żądanie 16 i 1 nie gwarantuje ich uzyskania.
+- After `SDL_Init`, set `SDL_GL_DEPTH_SIZE` to 16 and `SDL_GL_DOUBLEBUFFER` to 1. Create a 320 × 200, 16 bpp mode with `SDL_OPENGL`. For fullscreen add `SDL_FULLSCREEN`.
+- SDL opens `minigl.library` only when you request GL or call `SDL_GL_LoadLibrary( NULL )` explicitly. Supply a custom path before the first open. Use a compatible MiniGL library. Close the video subsystem before selecting a different path.
+- The local ABI requires at least MiniGL Classic 29.1 with a version 5 dispatch table of at least 840 bytes. The table in version 29.0 is too short. Classic requires working Warp3D. Tests covered Wazp3D and a separate MiniGL 30.0 library with QuarkTex NG 1.2 beta 2. Opening a context alone does not establish hardware acceleration.
+- If `SDL_SetVideoMode` fails, record `SDL_GetError( )`. In the tested cases, retrying with `SDL_SetVideoMode( 320, 200, 16, SDL_SWSURFACE )` worked. Use the new pointer. The application decides whether to fall back automatically.
+- Resolve addresses with `SDL_GL_GetProcAddress` after creating the context. Alternatively, link `lib/libGL.a` explicitly and call `SDL_MiniGL_Bind( )` before the first GL call. Check for a return value of zero. The archive caches addresses in the executable. It requires no MiniGL import library, GLU or host headers.
+- Use one context per SDL device. Delete textures before changing modes. After each change, resolve the addresses again or repeat the bind and rebuild the textures. Discard old addresses when leaving GL. Present once per frame with `SDL_GL_SwapBuffers( )`. A CPU-rendered HUD can use a separate surface.
+- Read attributes with `SDL_GL_GetAttribute` and check its return value. Classic 29.1 returned zero values even when the depth test worked. For these depth and double-buffer readings SDL reports that reliable data is unavailable. QuarkTex reported a depth of 24 and double buffering of 0. Requesting 16 and 1 does not guarantee those values.
 
-## Nakładka SDL_OPENGLBLIT w r10
+## SDL_OPENGLBLIT overlay in r10
 
-Wariant shared r11 zawiera SDL12RTG.library 1.12. Funkcje MiniGL z r10 wymagają co najmniej wersji 1.11. Po zmianie trybu użyj
-`SDL_MiniGL_Bind( )` z nowego libGL.a albo pobierz funkcje osobno.
-Tryb `SDL_OPENGLBLIT` zwraca powierzchnię RGBA 32 bpp również przy ekranie
-16 bpp. Uwzględnij pitch. Użyj `SDL_MapRGBA`, żeby określić krycie.
+The r11 shared build includes SDL12RTG.library 1.12. The MiniGL functions introduced in r10 require at least 1.11.
+After changing modes, call `SDL_MiniGL_Bind( )` from the new libGL.a or resolve each function separately.
+`SDL_OPENGLBLIT` returns a 32 bpp RGBA surface even on a 16 bpp screen.
+Respect the pitch and use `SDL_MapRGBA` to set opacity.
 
-1. Narysuj scenę GL. Wypełnij nakładkę przezroczystym kolorem i narysuj HUD.
-2. Wywołaj `SDL_UpdateRects` dla fragmentów HUD albo `SDL_Flip` dla całej powierzchni. Przy kilku aktualizacjach można objąć je parą `SDL_GL_Lock` i `SDL_GL_Unlock`. Wewnątrz używaj tylko wywołań aktualizacji SDL.
-3. Wywołaj raz `SDL_GL_SwapBuffers( )`. Powtórz rysowanie nakładki po każdorazowym wyczyszczeniu sceny.
+1. Draw the GL scene. Clear the overlay to a transparent colour and draw the HUD.
+2. Call `SDL_UpdateRects` for parts of the HUD or `SDL_Flip` for the entire surface. You can group several updates between `SDL_GL_Lock` and `SDL_GL_Unlock`. Make only SDL update calls inside that block.
+3. Call `SDL_GL_SwapBuffers( )` once. Redraw the overlay each time you clear the scene.
 
-SDL używa dwóch tekstur 64 × 64 i bufora roboczego 16 KiB. Stan śledzony przez adaptery SDL obejmuje m.in. bieżący kolor, teksturę, test alfa, mieszanie i viewport. Macierze projekcji i modelu wymagają po jednym wolnym miejscu na stosie. Bezpośrednie zmiany stanu przez prywatne wywołania MiniGL omijają adaptery. Classic ma ograniczoną precyzję RGBA4444.
+SDL uses two 64 × 64 textures and a 16 KiB scratch buffer. Its wrappers track state including current colour, texture, alpha testing, blending and viewport. The projection and model matrix stacks each need one free slot. Private MiniGL calls that change state directly bypass the wrappers. Classic uses the limited precision of RGBA4444.
 
-## Kostka i pomiar
+## Cube demo and benchmark
 
 ```text
 m68k-amigaos-gcc -O2 -std=gnu99 -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H -Iinclude examples/minigl-cube.c lib/libGL.a lib/libSDL.a -lm -o cube
@@ -65,20 +65,20 @@ cube bench
 static-proc blit
 ```
 
-Esc zamyka interaktywny pokaz. Tryb bench wykonuje 180 klatek po rozgrzewce.
-Czasy draw_ms i swap_ms dotyczą wywołań po stronie klienta. total_ms obejmuje
-także zdarzenia. Sterownik może wykonywać polecenia asynchronicznie.
-Tryb blit sprawdza piksele nakładki w oknie i na pełnym ekranie.
+Press Esc to close the interactive demo. The bench mode runs 180 frames after warm-up.
+The draw_ms and swap_ms values time client calls. The total_ms value also includes event handling.
+The driver may execute commands asynchronously.
+The blit mode checks overlay pixels in both windowed and fullscreen modes.
 
-## Dostępne funkcje
+## Available functions
 
-Pełne prototypy zawierają `include/SDL/SDL_opengl.h`, `SDL_minigl.h` i lista `SDL_glprocs.h`. Nagłówki udostępniają podzbiór OpenGL potrzebny klientowi.
+See `include/SDL/SDL_opengl.h`, `SDL_minigl.h` and the `SDL_glprocs.h` list for full prototypes. The headers expose the subset of OpenGL that the client needs.
 
-- Stan i bufor obejmują glViewport, glClearColor, glClear, glEnable, glDisable, glDepthFunc, glDepthMask, glAlphaFunc, glBlendFunc, glGetError, glGetIntegerv, glGetString, glFinish, glFlush.
-- Macierze obejmują glMatrixMode, glLoadIdentity, glLoadMatrixf, glMultMatrixf, glPushMatrix, glPopMatrix, glRotatef, glScalef, glTranslatef, glFrustum, glOrtho.
-- Tekstury obejmują glGenTextures, glBindTexture, glTexParameteri, glTexImage2D, glTexSubImage2D, glDeleteTextures.
-- Tablice obejmują glEnableClientState, glDisableClientState, glVertexPointer, glTexCoordPointer, glDrawArrays, glDrawElements.
-- Tryb bezpośredni obejmuje glBegin, glEnd, glColor3f, glColor4f, glTexCoord2f, glVertex2f, glVertex3f, glVertex4f.
-- Odczyt obrazu zapewnia glReadPixels.
+- State and buffer functions include glViewport, glClearColor, glClear, glEnable, glDisable, glDepthFunc, glDepthMask, glAlphaFunc, glBlendFunc, glGetError, glGetIntegerv, glGetString, glFinish and glFlush.
+- Matrix functions include glMatrixMode, glLoadIdentity, glLoadMatrixf, glMultMatrixf, glPushMatrix, glPopMatrix, glRotatef, glScalef, glTranslatef, glFrustum and glOrtho.
+- Texture functions include glGenTextures, glBindTexture, glTexParameteri, glTexImage2D, glTexSubImage2D and glDeleteTextures.
+- Array functions include glEnableClientState, glDisableClientState, glVertexPointer, glTexCoordPointer, glDrawArrays and glDrawElements.
+- Immediate mode includes glBegin, glEnd, glColor3f, glColor4f, glTexCoord2f, glVertex2f, glVertex3f and glVertex4f.
+- Use glReadPixels for pixel readback.
 
-Przykład używa trójskładnikowych pozycji z tablic i czteroskładnikowych wierzchołków bezpośrednich. Na Wazp3D przy rysowaniu z tablic sprawdzono kolory z tekstury. W próbie z samym glColor4f trójkąt z tablic był biały. Weryfikacja RPort odbywa się po klatce rozgrzewkowej. W pierwszej próbie QuarkTex po pojedynczej zamianie buforów RPort pokazał jeszcze tło okna.
+The example uses three-component positions in arrays and four-component vertices in immediate mode. The Wazp3D array test verified colours using a texture. With glColor4f alone, the triangle drawn from arrays appeared white. The client checks the RPort after a warm-up frame. In the first QuarkTex test the RPort still showed the window background after one swap.

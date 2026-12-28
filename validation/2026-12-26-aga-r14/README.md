@@ -1,50 +1,50 @@
-# AGA po r13, 26 grudnia 2026
+# AGA after r13, 26 December 2026
 
-Wersja robocza SDL 1.2.15 na bazie `d837113`. Testy wykonano na Workbenchu 3.1 w WinUAE 6.0.2, z wyłączonym JIT. [Sterownik](../../video/amigaos/SDL_aga.c) · [Test odczytu pikseli](../../tests/aga.c) · [Odtworzenie testów](../../docs/Classic-68k.md)
+SDL 1.2.15 development build based on `d837113`. Tests ran on Workbench 3.1 in WinUAE 6.0.2 with JIT disabled. [Driver](../../video/amigaos/SDL_aga.c) · [Pixel readback test](../../tests/aga.c) · [Reproduction instructions](../../docs/Classic-68k.md)
 
-## Zmiany
+## Changes
 
-- Kalms przelicza także częściowe aktualizacje. Na krawędziach sterownik zachowuje bity spoza zgłoszonego prostokąta.
-- Opcja `Set SDL_AMIGA_C2P bm_040` włącza pętlę z odczytem wyprzedzającym na 68040/060. Ostatnie 32 piksele są odczytywane bez wyprzedzenia. Domyślna pozostaje pętla `bm`.
-- Na żądanie `SDL_DOUBLEBUF` sterownik próbuje przydzielić dwie strony Intuition i dwa bufory aplikacji. Po zamianie czeka na komunikaty wyświetlenia i bezpiecznego ponownego użycia poprzedniej strony.
-- Testy obejmują zmianę trybu, odmowę zamiany stron przy zablokowanej powierzchni oraz zasłonięcie okna i ponowienie prezentacji.
-- Profil NTSC sprawdza także 640×200 bez przeplotu.
+- The Kalms converter now handles partial updates. At the edges, the driver preserves bits outside the requested rectangle.
+- `Set SDL_AMIGA_C2P bm_040` enables a loop with read-ahead on the 68040/060. The loop reads the last 32 pixels without looking ahead. The default remains `bm`.
+- When an application requests `SDL_DOUBLEBUF`, the driver tries to allocate two Intuition pages and two application buffers. In this build it waits after each swap for confirmation that the new page is on display and the old one is safe to reuse. The [final r14 build](../2026-12-26-r14/README.txt) defers these waits.
+- Tests cover mode changes, refusing a swap while the surface is locked, obscuring the window and retrying presentation.
+- The NTSC profile also checks non-interlaced 640×200.
 
-## Pełna klatka w PAL
+## Full frames in PAL
 
-[Czasy wszystkich siedmiu trybów](c2p.csv) · [Metoda pomiaru](../../docs/C2P.md) · [Klient](../../tests/c2p-modes.c)
+[Timings for all seven modes](c2p.csv) · [Measurement method](../../docs/C2P.md) · [Test client](../../tests/c2p-modes.c)
 
-Mediany pięciu wywołań `SDL_Flip` po rozgrzaniu w ms. Jeden plik C2PBench z biblioteką statyczną SoftFloat, pojedyncza strona, 8 bitów, źródło w Fast RAM i płaszczyzny w Chip RAM. Profile z ustawieniem 50 MHz, `cpu_speed=real`, dokładnym taktowaniem CPU, pamięci i blittera.
+The table shows median `SDL_Flip` time in milliseconds over five calls after warm-up. A single C2PBench executable linked to the static SoftFloat library used one 8-bit page, source pixels in Fast RAM and bitplanes in Chip RAM. The profiles specified 50 MHz, `cpu_speed=real` and cycle-exact CPU, memory and blitter timing.
 
-| Profil | Obraz | bm | bm_040 | Spadek czasu |
+| Profile | Resolution | bm | bm_040 | Time saved |
 |---|---|---:|---:|---:|
-| 68040 | 320×200 | 35,60 | 34,17 | 4,03% |
-| 68040 | 640×400 | 156,68 | 153,96 | 1,74% |
-| 68060 | 320×200 | 35,56 | 34,73 | 2,35% |
-| 68060 | 640×400 | 156,41 | 154,03 | 1,52% |
+| 68040 | 320×200 | 35.60 | 34.17 | 4.03% |
+| 68040 | 640×400 | 156.68 | 153.96 | 1.74% |
+| 68060 | 320×200 | 35.56 | 34.73 | 2.35% |
+| 68060 | 640×400 | 156.41 | 154.03 | 1.52% |
 
-W czternastu porównaniach różnica median wyniosła od 0,55% do 4,03%. Rozrzut części próbek jest porównywalny z różnicą między pętlami. W [badaniu r13](../2026-12-26-c2p/) zegary 040 i 060 w WinUAE nie skalowały się wiarygodnie. Do decyzji o automatycznym wyborze nadal potrzebne są pomiary na kartach fizycznych.
+Across 14 comparisons, median time fell by 0.55% to 4.03%. In some runs the spread of the samples was comparable to the gap between the loops. In the [r13 tests](../2026-12-26-c2p/), WinUAE timings did not scale reliably with 040 or 060 clock settings. Automatic selection still needs measurements on physical boards.
 
-## Częściowe aktualizacje
+## Partial updates
 
-[Wszystkie przebiegi](updates.csv) · [Domyślna ścieżka](classic-AGA/aga-static.log) · [Ścieżka systemowa](classic-AGA/aga-system-static.log)
+[All runs](updates.csv) · [Default converter](classic-AGA/aga-static.log) · [System converter](classic-AGA/aga-system-static.log)
 
-Przykład z profilu 68060 z FPU, PAL 320×200, `cpu_speed=max`, bez dokładnego taktowania, klient statyczny. Czasy w ms na jedno wywołanie `SDL_UpdateRects` z oczekiwaniem na blitter. Każda seria trwała co najmniej 200 ms. Wynik obliczono jako czas serii podzielony przez liczbę wywołań. Tempo profilu zależy od obciążenia hosta.
+These results come from the static client on a 68060 profile with FPU, PAL 320×200, `cpu_speed=max` and cycle-exact timing disabled. Each series ran for at least 200 ms. Dividing elapsed milliseconds by the number of `SDL_UpdateRects` calls gives the time per call, including the wait for the blitter. Host load affects this profile.
 
-| Prostokąt | Początek | bm | system | Iloraz system / bm |
+| Rectangle | Origin | bm | system | system / bm |
 |---|---|---:|---:|---:|
-| 320×64 | 0, 16 | 1,56 | 4,26 | 2,73 |
-| 128×64 | 32, 32 | 0,93 | 1,86 | 2,00 |
-| 259×64 | 7, 16 | 2,48 | 3,56 | 1,44 |
+| 320×64 | 0, 16 | 1.56 | 4.26 | 2.73 |
+| 128×64 | 32, 32 | 0.93 | 1.86 | 2.00 |
+| 259×64 | 7, 16 | 2.48 | 3.56 | 1.44 |
 
-Test kontroluje indeksy kolorów w RPort dla 36 wierszy z różnymi granicami, pikseli poza aktualizacją, prostokątów przyciętych na krawędzi i zasłoniętego okna. Sprawdza też format, pitch, paletę oraz powrót z 640×400 do 320×200.
+The test checks RPort colour indices for 36 spans with different boundaries, pixels outside the update, rectangles clipped at the edge and an obscured window. It also checks the format, pitch, palette and return from 640×400 to 320×200.
 
-## Dwie strony i regresja
+## Double buffering and regression tests
 
-Klienci static i shared uruchamiali się w trzech konfiguracjach z wyłączoną kartą RTG. [PAL 68060 z FPU](classic-AGA/aga-shared.log), [NTSC 68060 z FPU](classic-AGA-NTSC/aga-shared.log) i [PAL 68020 SoftFloat](classic-AGA-Soft/aga-shared.log) używały ustawienia `cpu_speed=max`. Na 68020 żądanie `bm_040` pozostawia zwykły `bm`. Logi NTSC pokazują identyfikatory 00011000, 00019000 oraz 00019004.
+The static and shared clients ran with RTG disabled and `cpu_speed=max` on three profiles — [PAL 68060 with FPU](classic-AGA/aga-shared.log), [NTSC 68060 with FPU](classic-AGA-NTSC/aga-shared.log) and [PAL 68020 SoftFloat](classic-AGA-Soft/aga-shared.log). On the 68020 a request for `bm_040` leaves `bm` active. The NTSC logs show mode IDs `00011000`, `00019000` and `00019004`.
 
-Każdy przebieg testu AGA sprawdza po dziewięć zamian w 320×200 i 640×400. Klient odczytuje widoczny piksel, ostatni piksel, wskaźnik bitmapy w ViewPort oraz poprzednią zawartość strony aplikacji. Czas tych prób obejmuje wypełnienie, odczyt, konwersję i synchronizację. Nie jest to pomiar FPS gry. Dla 319×199 z pitch 320 klient sprawdza powrót do pojedynczego bufora.
+Each AGA run checks nine swaps at 320×200 and another nine at 640×400. The client reads a visible pixel, the last pixel, the ViewPort bitmap pointer and the previous contents of the application page. These timings include fills, readback, conversion and synchronization. They cannot predict game frame rates. At 319×199 with a pitch of 320 the client checks that SDL falls back to one buffer.
 
-[Regresja RTG](comparison.json) obejmuje 1910 przypadków i dziewięć zgodnych sum pikseli. Wspólne funkcje zamiany stron przeszły próby [static](page-flip-static.log) i [shared](page-flip-shared.log). [Regresja SoftFloat](classic-Soft/sdl-tests.log) została wykonana na profilu 68020 bez FPU.
+The [RTG regression suite](comparison.json) covered 1,910 cases and nine matching pixel checksums. The common page swap functions passed the [static](page-flip-static.log) and [shared](page-flip-shared.log) tests. The [SoftFloat regression suite](classic-Soft/sdl-tests.log) ran on a 68020 profile without an FPU.
 
-Zestaw do pomiarów sprzętowych powstaje poleceniem `python tests/package-classic.py`. [Instrukcja dla testerów](../../tests/classic-readme.txt) opisuje ustawienia i zapis logów. Testy nie obejmują fizycznego toru wideo, pełnej gry, kontrolerów USB ani pomiarów na PiStorm lub Vampire.
+Run `python tests/package-classic.py` to create the hardware test kit. The [tester’s guide](../../tests/classic-readme.txt) covers setup and logging. These runs did not test physical video output, a full game, USB controllers or real PiStorm or Vampire hardware.

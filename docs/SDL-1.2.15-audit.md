@@ -1,75 +1,75 @@
-# SDL 1.2.15 a SDL12-RTG
+# SDL 1.2.15 and SDL12-RTG
 
-[Audyt funkcjonalny 234 nazw po r11](SDL-API-audit.md)
+[Functional audit of 234 names after r11](SDL-API-audit.md)
 
-## Wynik migracji r11
+## Migration results for r11
 
-Nagłówki i SDL_Linked_Version zgłaszają 1.2.15. Biblioteka rezydentna
-ma numer 1.12. Lista wektorów i liczba słów argumentów pozostały zgodne
-z r10. Zakres zmian obejmuje wspólny kod SDL 1.2.15 używany przez port
-AmigaOS 3.x. Zachowano lokalne sterowniki CGX, MiniGL, AHI i lowlevel.
+The headers and SDL_Linked_Version report 1.2.15. The resident library
+reports 1.12. Its vectors and argument word counts remain compatible
+with r10. The migration covers the common SDL 1.2.15 code used by the
+AmigaOS 3.x port and retains the local CGX, MiniGL, AHI and lowlevel drivers.
 
-Wdrożono siedem zmian z tabeli niżej. [Test migracji](../tests/migration.c)
-sprawdza w obu wariantach numer wersji, kopiowanie prostokątów, kolejność
-bajtów, maski i odczyt z RPort na BGRX, wynik SDL_GetWMInfo, zegar w AHI
-oraz ponowną inicjalizację. Próby wewnętrznych funkcji joysticka i kolejki
-resize uruchamia klient statyczny. Testy są częścią standardowego przebiegu
-[build-tests](../tests/build-tests.ps1) i [run-tests](../tests/run-tests.ps1).
-[Raport](../validation/2026-12-21-r11/README.txt) zawiera też próbę klienta r10.
+The port adopted the seven changes listed below. The [migration test](../tests/migration.c)
+checks both builds for version reporting, rectangle copies, byte order,
+masks and RPort readback on BGRX, the SDL_GetWMInfo result, timer access
+from AHI and reinitialization. The static client also tests the internal
+joystick functions and resize queue. These tests run as part of the standard
+[build-tests](../tests/build-tests.ps1) and [run-tests](../tests/run-tests.ps1) sequence.
+The [report](../validation/2026-12-21-r11/README.txt) also includes an r10 client test.
 
-W SDL_GetWMInfo tylko wynik 1 uprawnia do użycia uchwytu. Wywołanie
-SDL_VERSION na polu info.version jest wymagane także w starszych klientach.
-Różnica numeru poprawki między 1.2.14 i 1.2.15 nie unieważnia struktury.
+Use the handle only when SDL_GetWMInfo returns 1. Even older clients
+must call SDL_VERSION on info.version. The patch level difference
+between 1.2.14 and 1.2.15 leaves the structure valid.
 
-Poniższy audyt opisuje stan sprzed migracji. Zmiany w innych systemach
-operacyjnych pozostają poza zakresem portu. W konfiguracji Amigi nie ma
-HAVE_SIGACTION, więc wśród dwóch wariantów z SDL 1.2.15 obowiązuje ścieżka
-signal. W r11 brakowało sterownika CD Audio. [Obsługa po r11](CD-Audio.md).
+The audit below describes the port before migration. Changes for other
+operating systems fall outside its scope. The Amiga configuration lacks
+HAVE_SIGACTION, so the signal path applies here out of the two SDL 1.2.15
+variants. The CD Audio driver arrived [after r11](CD-Audio.md).
 
-## Audyt r10
+## Audit of r10
 
-Porównanie z 21 grudnia 2026 obejmuje [SDL 1.2.14](https://www.libsdl.org/release/SDL-1.2.14.tar.gz),
-[SDL 1.2.15](https://www.libsdl.org/release/SDL-1.2.15.tar.gz) i kod portu dla AmigaOS 3.x.
-W r10 zachowujemy SDL 1.2.14 oraz dotychczasowe wektory shared. Numer 1.11
-oznacza rewizję biblioteki rezydentnej AmigaOS.
+The comparison on 21 December 2026 covered [SDL 1.2.14](https://www.libsdl.org/release/SDL-1.2.14.tar.gz),
+[SDL 1.2.15](https://www.libsdl.org/release/SDL-1.2.15.tar.gz) and the AmigaOS 3.x port.
+The r10 release retained SDL 1.2.14 and the existing shared vectors.
+Version 1.11 identifies the AmigaOS resident library revision.
 
-## Interfejs
+## Interface
 
-W każdym z trzech drzew nagłówków znalazłem ten sam zbiór 234 nazw funkcji.
-Zliczyłem unikalne dopasowania `\bSDLCALL\s+(SDL_\w+)\s*\(` w plikach
-`include/*.h` (w porcie `include/SDL/*.h`) po usunięciu komentarzy blokowych.
-Obejmuje to deklaracje warunkowe dla innych systemów.
+All three header trees contained the same 234 function names.
+The count includes unique matches for `\bSDLCALL\s+(SDL_\w+)\s*\(` in
+`include/*.h` (`include/SDL/*.h` in the port) after removing block comments.
+This includes conditional declarations for other systems.
 
-- 204 nazwy występują w każdym z lokalnych archiwów `libSDL.a` i `libSDL12RTG.a` dla 68020. Sprawdziłem zdefiniowane symbole globalne przez `m68k-amigaos-nm -g`.
-- 26 pozostałych nazw preprocesor definiuje jako makra, m.in. `SDL_malloc`, `SDL_free`, `SDL_memcpy` i `SDL_snprintf`. Użyłem GCC 16 z `-E -dD -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H -Iinclude -Iinclude/SDL` oraz SDL.h, SDL_syswm.h, SDL_main.h i SDL_loadso.h.
-- Cztery nazwy są specyficzne dla Mac OS lub Windows. Są to `SDL_InitQuickDraw`, `SDL_RegisterApp`, `SDL_UnregisterApp` i `SDL_SetModuleHandle`.
+- Each local 68020 archive, `libSDL.a` and `libSDL12RTG.a`, defines 204 names. The audit checked global definitions with `m68k-amigaos-nm -g`.
+- The preprocessor defines another 26 names as macros, including `SDL_malloc`, `SDL_free`, `SDL_memcpy` and `SDL_snprintf`. The check used GCC 16 with `-E -dD -mcpu=68020 -mhard-float -mcrt=nix20 -D_HAVE_STDINT_H -Iinclude -Iinclude/SDL` and SDL.h, SDL_syswm.h, SDL_main.h and SDL_loadso.h.
+- Four names are specific to Mac OS or Windows — `SDL_InitQuickDraw`, `SDL_RegisterApp`, `SDL_UnregisterApp` and `SDL_SetModuleHandle`.
 
-Liczby dotyczą nazw. Sprawdzenie sygnatur, rozmiarów struktur, konwencji
-wywołania oraz zachowania wymaga osobnych prób. Przykładowo funkcje
-`SDL_CD*` istnieją, ale [sterownik](../SDL_syscdrom.c) nie wykrywa napędów.
-Obsługa CD Audio to osobne zadanie portu. Wydanie 1.2.15 nie wprowadziło tych funkcji.
+These counts cover names only. Signatures, structure sizes, calling
+conventions and behaviour need separate tests. For example, r10 provided
+`SDL_CD*` functions but its [driver](../SDL_syscdrom.c) detected no drives.
+CD Audio support was a separate porting task. The functions predate 1.2.15.
 
-## Różnice do przeniesienia lub sprawdzenia
+## Differences to port or verify
 
-| Kolejność | Kod portu | Różnica względem 1.2.15 | Próba przed i po zmianie |
+| Order | Port code | Difference from 1.2.15 | Test before and after the change |
 |---|---|---|---|
-| 1 | [SDL_BlitCopyOverlap](../video/SDL_blit.c) | Gałąź kopiująca do niższego adresu nadal używa `SDL_memcpy` w obrębie wiersza. W 1.2.15 jest `SDL_memmove`. Amigowe `SDL_revcpy` dla przeciwnego kierunku już wskazuje na memmove. | Przesunąć prostokąt tej samej powierzchni o jeden piksel i o wiersz w obie strony. Porównać z kopią źródła, sprawdzić pitch i padding dla 8/16/24/32 bpp. |
-| 2 | [SDL_PrivateJoystickAxis/Hat/Ball/Button](../joystick/SDL_joystick.c) | Brakuje kontroli indeksów przed dostępem do tablic w wewnętrznych procedurach zdarzeń. Gettery publiczne mają własne sprawdzenia. | W kliencie wewnętrznym wysłać indeks równy liczbie elementów, także dla zerowej liczby osi lub przycisków. Stan i kolejka powinny pozostać bez zmian. |
-| 3 | [SDL_PrivateResize](../events/SDL_resize.c) | Port zapisuje wymiary przed sprawdzeniem powierzchni i pomija powrót do rozmiaru bieżącej powierzchni. 1.2.15 odrzuca brak powierzchni przed zapisem i porównuje z ostatnim żądaniem. | W oknie 320 × 200 zażądać 400 × 300, potem 320 × 200 przed obsługą kolejki. Sprawdzić ostatnie SDL_VIDEORESIZE i zakres myszy. |
-| 4 | [SDL_InitSubSystem i SDL_QuitSubSystem](../SDL.c) | W porcie timer startuje po wideo i audio oraz kończy przed nimi. W 1.2.15 startuje przed nimi i kończy po nich. | Sprawdzić czas w callbacku AHI, częściowy start, zamknięcie podsystemów oraz ponowną inicjalizację static i shared. |
-| 5 | [SDL_DisplayFormatAlpha](../video/SDL_video.c) | Brak wariantu z Rmask 0x0000ff00 i Bmask 0xff000000. 1.2.15 umieszcza wtedy alfę w najmłodszym bajcie. | Sprawdzić maski i bajty BGRA na big-endian, blit z alfą oraz odczyt RPort. |
-| 6 | [SDL_endian.h](../include/SDL/SDL_endian.h) | SDL_Swap16/32 sprawdzają starsze makra `__M68000__` i `__M68020__`. GCC 16 dla naszego celu definiuje `__m68k__`. 1.2.15 używa go z wyłączeniem ColdFire i dodaje jawne rzutowania w C++. | Porównać wyniki oraz kod 68020 i 68060. Zachować ścieżkę C. Osobno sprawdzić kompilację nagłówka jako C++. |
-| 7 | [SDL_syswm.h](../include/SDL/SDL_syswm.h) i [CGX_GetWMInfo](../video/amigaos/SDL_cgxwm.c) | 1.2.15 precyzuje w dokumentacji zwrot -1 dla nieobsługiwanej wersji. Port zwraca 0 także dla złego numeru głównego. | Ustalić zgodność ze starszymi klientami sprawdzającymi wynik jako boolean. Sprawdzić błędną wersję, brak okna i poprawny uchwyt. |
+| 1 | [SDL_BlitCopyOverlap](../video/SDL_blit.c) | When copying towards a lower address, the port uses `SDL_memcpy` within a row. Version 1.2.15 uses `SDL_memmove`. The Amiga `SDL_revcpy` already uses memmove in the other direction. | Move a rectangle within one surface by one pixel and one row in both directions. Compare against a copy of the source and check pitch and padding at 8/16/24/32 bpp. |
+| 2 | [SDL_PrivateJoystickAxis/Hat/Ball/Button](../joystick/SDL_joystick.c) | Internal event handlers lack bounds checks before array access. Public getters have their own checks. | Submit an index equal to the element count, including zero axes or buttons, from an internal client. State and queue should remain unchanged. |
+| 3 | [SDL_PrivateResize](../events/SDL_resize.c) | The port stores dimensions before checking the surface and skips a return to the current surface size. Version 1.2.15 rejects a missing surface before storing dimensions and compares against the last request. | In a 320 × 200 window request 400 × 300, then 320 × 200 before processing the queue. Check the last SDL_VIDEORESIZE event and mouse range. |
+| 4 | [SDL_InitSubSystem and SDL_QuitSubSystem](../SDL.c) | The port starts the timer after video and audio and stops it before them. Version 1.2.15 starts it first and stops it last. | Check timing in the AHI callback, partial startup, subsystem shutdown and reinitialization with static and shared builds. |
+| 5 | [SDL_DisplayFormatAlpha](../video/SDL_video.c) | The port lacks the case with Rmask 0x0000ff00 and Bmask 0xff000000. Version 1.2.15 puts alpha in the least significant byte for that layout. | Check masks and BGRA bytes on big-endian systems, alpha blits and RPort readback. |
+| 6 | [SDL_endian.h](../include/SDL/SDL_endian.h) | SDL_Swap16/32 check older `__M68000__` and `__M68020__` macros. GCC 16 defines `__m68k__` for this target. Version 1.2.15 uses that macro, excludes ColdFire and adds explicit C++ casts. | Compare results and generated code for 68020 and 68060. Retain the C path. Compile the header separately as C++. |
+| 7 | [SDL_syswm.h](../include/SDL/SDL_syswm.h) and [CGX_GetWMInfo](../video/amigaos/SDL_cgxwm.c) | Version 1.2.15 documents a return value of -1 for an unsupported version. The port also returns 0 for an incorrect major version. | Check compatibility with older clients that treat the result as a boolean. Test an invalid version, no window and a valid handle. |
 
-## Zmiany już obecne lub zależne od platformy
+## Existing fixes and platform-specific changes
 
-- [Dekoder UTF-8](../stdlib/SDL_iconv.c) odrzuca bajty początkowe poniżej 0xC2 i powyżej 0xF4 oraz ogranicza sekwencje wielobajtowe. Zmiana maski z 1.2.15 dotyczy starszej implementacji.
-- [Zamykanie joysticków](../joystick/SDL_joystick.c) już opróżnia listę otwartych urządzeń, wymusza ostatnią referencję i przesuwa wpisy do znacznika NULL.
-- [SDL_bmp.c](../video/SDL_bmp.c) inicjalizuje przesunięcie odczytu. Mikser używa już warunku dla m68k bez ColdFire.
-- Zmiany dla PulseAudio, Win32, X11, PowerPC oraz generatora kodu x86 w SDL_stretch.c nie są częścią ścieżki CGX/AHI. Przy przeglądzie sygnałów trzeba osobno uwzględnić konfigurację libnix.
-- Przed zmianą SDL_PATCHLEVEL należy powtórzyć testy static/shared, sprawdzić SDL_Linked_Version i zgodność starszego klienta z nową biblioteką. Samo porównanie nazw nie zamyka migracji.
+- The [UTF-8 decoder](../stdlib/SDL_iconv.c) rejects leading bytes below 0xC2 and above 0xF4 and restricts multibyte sequences. The 1.2.15 mask change applies to an older implementation.
+- [Joystick shutdown](../joystick/SDL_joystick.c) already drains the open device list, forces the final reference and shifts entries up to the NULL terminator.
+- [SDL_bmp.c](../video/SDL_bmp.c) initializes the read offset. The mixer already checks for m68k excluding ColdFire.
+- The CGX/AHI path excludes changes for PulseAudio, Win32, X11, PowerPC and the x86 code generator in SDL_stretch.c. A review of signal handling must account for the libnix configuration separately.
+- Before changing SDL_PATCHLEVEL, rerun the static and shared tests, verify SDL_Linked_Version and check an older client against the new library. Matching names alone cannot confirm a successful migration.
 
-## Sumy źródeł SHA-256
+## Source archive SHA-256 hashes
 
 ```text
 5d927e287034cb6bb0ebccfa382cb1d185cb113c8ab5115a0759798642eed9b6  SDL-1.2.14.tar.gz

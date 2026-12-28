@@ -1,50 +1,52 @@
-# Gry na AGA i pomiary RTG po r13
+# AGA game tests and RTG benchmarks after r13
 
-26 grudnia 2026. Lokalna wersja rozwojowa SDL 1.2.15. [Instrukcja odtworzenia](../../docs/Classic-68k.md) · [Dane gier](games.csv) · [Porównanie RTG](rtg.csv)
+SDL 1.2.15 development build, 26 December 2026. [Reproduce the tests](../../docs/Classic-68k.md) · [Game data](games.csv) · [RTG comparison](rtg.csv)
 
-## Zmiany
+These tests used the first double-buffered AGA implementation. For the later change to when SDL waits for a page swap, see the [final r14 results](../2026-12-26-r14/README.txt).
 
-- Biblioteka kopiuje zgodne powierzchnie o ciągłych wierszach w jednym wywołaniu. Dla różnych odstępów między wierszami zachowuje kopiowanie wierszami. Nakładające się prostokąty na jednej powierzchni obsługuje dotychczasowy kod.
-- Konwersja RGB565 → BGRX w wersji 68k korzysta z dwóch tablic po 256 słów 32-bitowych. Weryfikacja obejmuje wszystkie 65 536 kolorów i sprawdza piksele poza prostokątem.
-- Opcja `-AMMX` tworzy osobny zestaw bibliotek. Wyrównane bloki po 32 bajty można kopiować instrukcjami LOAD i STORE na AC68080 z AMMX.
-- Testy sprzętowe sprawdzają 14 kombinacji rozmiaru i wyrównania, w tym początek obszaru, końcówkę i sąsiednie bajty. Oddzielny pomiar używa dwóch wyrównanych buforów 320×200×32.
+## Changes
 
-## Gry na AGA
+- SDL copies matching surfaces in one call when the rows are contiguous. It copies rows individually when the pitches differ and retains the existing overlap handling for rectangles on the same surface.
+- The 68k RGB565 → BGRX converter uses two tables of 256 32-bit entries each. The test checks all 65,536 colours and verifies that pixels outside the rectangle stay unchanged.
+- The `-AMMX` option builds a separate set of libraries. On an AC68080 with AMMX, the code can copy aligned 32-byte blocks with LOAD and STORE instructions.
+- The hardware test clients check 14 combinations of size and alignment, including the first and last bytes and the surrounding guard bytes. A separate benchmark uses two aligned 320×200×32 buffers.
 
-Kod dwóch gier Jasona Pepasa na licencji MIT pochodzi z [Snake](https://gist.github.com/cellularmitosis/6e54ea6d0965bff16ac947c19bc06d3c) i [Gravity](https://gist.github.com/cellularmitosis/3249c675314c97f97e60ea6546f21354). [Skrypt](../../tests/build-aga-games.ps1) sprawdza sumy źródeł. [Klient](../../tests/aga-games.c) używa funkcji gier `init`, `update` i `draw` z trybami pełnoekranowymi AGA 8 bitów. Rozmiar planszy i pozycja startowa Snake są dobrane do testu. Gravity zachowuje oryginalną fizykę i restart po opuszczeniu ekranu. W kolejce SDL umieszczono syntetyczne zdarzenia klawiatury i myszy.
+## Games on AGA
 
-WinUAE 6.0.2, Workbench 3.1, PAL, bez RTG, JIT wyłączony, `cpu_speed=max`. Klienci statyczni skompilowani z `-O2 -mcpu=68020 -mcrt=nix20`, z FPU dla profilu 68060 i SoftFloat dla profilu 68020. Kod gier spoza repozytorium pozostaje lokalnie w katalogu budowania. Logi i sumy są w [katalogu 68060](classic-AGA-Games/) i [katalogu 68020](classic-AGA-Soft-Games/).
+The tests use Jason Pepas’s MIT-licensed [Snake](https://gist.github.com/cellularmitosis/6e54ea6d0965bff16ac947c19bc06d3c) and [Gravity](https://gist.github.com/cellularmitosis/3249c675314c97f97e60ea6546f21354). The [build script](../../tests/build-aga-games.ps1) checks the source hashes. The [test client](../../tests/aga-games.c) runs each game’s `init`, `update` and `draw` functions in 8-bit fullscreen AGA modes. Snake uses a board size and starting position chosen for the test. Gravity keeps its original physics and restarts when the object leaves the screen. The client queues synthetic keyboard and mouse events through SDL.
 
-Ważne ograniczenie w Gravity. Wariant SoftFloat z oryginalnym typem `float` zatrzymywał się przy pierwszym kroku ruchu. W diagnostycznym programie przed `SDL_Init` ostatnim komunikatem było wejście do mnożenia dwóch zmiennych `volatile float` o wartości 159. Ślad obejmuje [wcześniejszą próbę w grze](first-math.log) i [próbę przed inicjalizacją SDL](basic-math.log). Nie rozstrzygają one przyczyny w systemie lub runtime. W końcowym teście 68020 tylko dla Gravity zastosowano `GAME_SOFT_DOUBLE`, który przełącza współrzędne, arytmetykę i trygonometrię tej gry na `double`. Biblioteka SDL i Snake pozostały bez tej zmiany.
+The tests ran on WinUAE 6.0.2 with Workbench 3.1, PAL, no RTG, JIT disabled and `cpu_speed=max`. Both static clients used `-O2 -mcpu=68020 -mcrt=nix20`, with hardware floating point on the 68060 profile and SoftFloat on the 68020. The external game sources stay in the local build directory. Logs and hashes are available for the [68060](classic-AGA-Games/) and [68020](classic-AGA-Soft-Games/).
 
-Średnia liczba iteracji na sekundę po rozgrzewce, bez ogranicznika tempa. Pomiar obejmuje 48 wywołań logiki i rysowania wraz z prezentacją. Dwie strony oznaczają także czekanie na Intuition. Wynik przy jednej stronie może przekroczyć częstotliwość odświeżania PAL. Nie jest to liczba kompletnych klatek widzianych na monitorze. Wartości zależą od obciążenia hosta i nie odpowiadają zegarom fizycznych procesorów.
+**Gravity on SoftFloat.** The original `float` build stalled on its first movement update. In a separate diagnostic run before `SDL_Init`, the last message marked the start of a multiplication of two `volatile float` values, both 159. The [in-game trace](first-math.log) and [pre-initialization trace](basic-math.log) leave the cause in the system or runtime unresolved. The final 68020 run used `GAME_SOFT_DOUBLE` for Gravity alone, switching its coordinates, arithmetic and trigonometry to `double`. SDL and Snake were unchanged.
 
-| CPU w WinUAE | Gra | 320×200 jedna | 320×200 dwie | 640×400 jedna | 640×400 dwie |
+The table gives average game loop iterations per second after warm-up, with the frame limiter disabled. Each run timed 48 iterations of game logic, drawing and presentation. Two-page runs also waited for Intuition. Single-page throughput can exceed the PAL refresh rate. These figures measure submission throughput and depend on host load. They cannot establish how many complete frames a monitor displayed or how a physical CPU would perform.
+
+| WinUAE CPU | Game | 320×200, one page | 320×200, two pages | 640×400, one page | 640×400, two pages |
 |---|---|---:|---:|---:|---:|
-| 68060 | Snake | 142,01 | 25,13 | 46,47 | 19,83 |
-| 68060 | Gravity | 191,24 | 25,09 | 45,98 | 21,81 |
-| 68020 | Snake | 200,00 | 25,13 | 53,99 | 21,07 |
-| 68020 | Gravity | 150,94 | 25,09 | 50,42 | 25,28 |
+| 68060 | Snake | 142.01 | 25.13 | 46.47 | 19.83 |
+| 68060 | Gravity | 191.24 | 25.09 | 45.98 | 21.81 |
+| 68020 | Snake | 200.00 | 25.13 | 53.99 | 21.07 |
+| 68020 | Gravity | 150.94 | 25.09 | 50.42 | 25.28 |
 
-Dla każdej gry i rozdzielczości sumy zgadzały się również między profilami CPU. W każdej parze sprawdzono sumy obrazu w RAM i próbki pikseli w RPort dla czterech klatek rozgrzewki i ostatniej klatki. Odczyty wykonano poza pomiarem. [Porównanie logów](../../tests/compare_aga_games.py) odrzuca błędne pary, zły tryb i niepełny przebieg.
+Image checksums matched across CPU profiles for each game and resolution. For each pair of runs, the client checked the image in RAM and sampled RPort pixels on all four warm-up frames and the last frame. Readback took place outside the timed loop. The [log comparison script](../../tests/compare_aga_games.py) rejects mismatched pairs, incorrect modes and incomplete runs.
 
-## Optymalizacje wspólne dla PiStorm i Vampire
+## Shared optimizations for PiStorm and Vampire
 
-Przed i po zmianie użyto tego samego klienta [accelerator](../../tests/accelerator.c) z osobnymi pętlami kopiowania, prezentacji i obu operacji razem. Dodatkowe testy wyrównania dodano po serii porównawczej. Każda pętla trwała co najmniej 400 ms. Poniżej podano wynik dla kopii i prezentacji razem, w ms na operację dla 320×200, w oknie Workbencha z P96 BGRA32. Liczby obliczono bezpośrednio z liczby iteracji i czasu tej pętli.
+The same [accelerator client](../../tests/accelerator.c) ran separate loops for copying, presentation and both operations together before and after the change. Each loop ran for at least 400 ms. Additional alignment tests came later. The table shows milliseconds per combined copy and presentation at 320×200 in a Workbench window on a P96 BGRA32 screen. Each value is the elapsed time for that loop divided by its iteration count.
 
-| Profil | Klient | RGB565 przed | RGB565 po | 32 bity przed | 32 bity po |
+| Profile | Client | RGB565 before | RGB565 after | 32-bit before | 32-bit after |
 |---|---|---:|---:|---:|---:|
-| PiStorm3 | static | 24,47 | 17,57 | 3,13 | 2,82 |
-| PiStorm3 | shared | 24,35 | 17,65 | 3,13 | 2,82 |
-| PiStorm4B | static | 23,88 | 17,29 | 3,11 | 2,80 |
-| PiStorm4B | shared | 24,24 | 17,57 | 3,11 | 2,80 |
-| V4 | static | 19,76 | 16,64 | 2,95 | 2,71 |
-| V4 | shared | 18,82 | 16,83 | 2,96 | 2,72 |
+| PiStorm3 | static | 24.47 | 17.57 | 3.13 | 2.82 |
+| PiStorm3 | shared | 24.35 | 17.65 | 3.13 | 2.82 |
+| PiStorm4B | static | 23.88 | 17.29 | 3.11 | 2.80 |
+| PiStorm4B | shared | 24.24 | 17.57 | 3.11 | 2.80 |
+| V4 | static | 19.76 | 16.64 | 2.95 | 2.71 |
+| V4 | shared | 18.82 | 16.83 | 2.96 | 2.72 |
 
-Zapisano [przebiegi wyjściowe](before/) i [przebiegi po zmianie](after/). W każdej parze zastosowano zwykły kod 68k bez AMMX. Trzy konfiguracje WinUAE korzystają z 68060 z FPU, JIT 0, `cpu_speed=max` i różnych ustawień `cpu_throttle`. Są to pojedyncze serie czasowe. Drobne różnice mogą wynikać z tempa hosta. Przykładowo sama prezentacja RGB565 w V4 shared wzrosła z 16,16 do 16,36 ms. Pełny przebieg z kopią skrócił się o 10,55%. Zmiany czasu samej prezentacji 32-bitowej mieściły się między spadkiem o 1,35% a wzrostem o 2,18%.
+The [original runs](before/) and [runs after the change](after/) used standard 68k code without AMMX. All three WinUAE profiles used a 68060 with FPU, JIT disabled and `cpu_speed=max`, with different `cpu_throttle` settings. Each result comes from a single series, so small differences may reflect host load. In the V4 shared run, RGB565 presentation alone went from 16.16 to 16.36 ms while the combined copy and presentation time fell by 10.55%. Changes in 32-bit presentation time alone ranged from a 1.35% decrease to a 2.18% increase.
 
-## Granice weryfikacji
+## What the tests establish
 
-Próby z [biblioteką AMMX na profilu V4](classic-V4-AMMX/) i [wersją SoftFloat na 68020](classic-Soft-AMMX/) potwierdzają wybór kodu zastępczego przy `attn080=0`. Zestaw [PiStorm4B](classic-PiStorm4B/) używa zwykłej biblioteki. [Regresja RTG](regression/comparison.json) obejmuje 1910 przypadków i dziewięć sum pikseli.
+The [AMMX build on the V4 profile](classic-V4-AMMX/) and the [SoftFloat build on the 68020](classic-Soft-AMMX/) selected the fallback path with `attn080=0`. The [PiStorm4B run](classic-PiStorm4B/) used the standard library. The [RTG regression suite](regression/comparison.json) covered 1,910 cases and nine pixel checksums.
 
-Sprawdzono kompilację i obecność sekwencji AMMX w wyspecjalizowanych archiwach, bibliotekach resident i klientach statycznych. WinUAE nie wykonał tej sekwencji. Zysk na sprzęcie wymaga pomiaru na Emu68 i AC68080. [Instrukcja sprzętowa](../../tests/classic-readme.txt) opisuje test porównawczy z tego samego zestawu binariów. Pakiet można wygenerować lokalnie przez `python tests/package-classic.py --ammx` po zbudowaniu wariantów opisanych w dokumentacji.
+The specialized archives, resident libraries and static clients compiled and contained the expected AMMX instruction sequence. WinUAE did not execute it. Measuring the benefit requires tests on Emu68 and AC68080 hardware. The [hardware test instructions](../../tests/classic-readme.txt) explain how to compare the same set of binaries. After building the variants described in the guide, run `python tests/package-classic.py --ammx` to generate the kit locally.

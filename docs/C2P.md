@@ -1,14 +1,14 @@
-# Pomiar C2P dla AGA w SDL 1.2.15
+# Measuring chunky-to-planar conversion on AGA in SDL 1.2.15
 
-## Wariant rozwojowy po r13
+## Development build after r13
 
-[Porównanie ścieżek wewnątrz SDL_Flip](../validation/2026-12-26-aga-r14/) obejmuje ten sam plik wykonywalny, siedem rozmiarów ekranu i po pięć próbek na tryb. Zmienna `SDL_AMIGA_C2P` jest odczytywana przy inicjalizacji.
+The [comparison of converters inside SDL_Flip](../validation/2026-12-26-aga-r14/) uses one executable, seven screen sizes and five samples per mode. SDL reads `SDL_AMIGA_C2P` at initialization.
 
-- Domyślny `bm` działa od 68020. Obsługuje także prostokąty. Pełne pasy ekranu można przeliczyć jednym wywołaniem. Węższe bloki są konwertowane wierszami. Dla niepełnego słowa sterownik przelicza 32 piksele do lokalnej tablicy, po czym łączy wskazane bity z poprzednią zawartością każdej z ośmiu płaszczyzn.
-- `Set SDL_AMIGA_C2P bm_040` włącza drugą pętlę na 68040 i 68060. Oryginał Kalmsa odczytuje z wyprzedzeniem bajty 32 i 48 względem początku bloku. Adaptacja wyłącza te odczyty w ostatnim bloku. Pojedynczy blok przechodzi przez `bm`. Kod nie wymaga dodatkowego miejsca za buforem pikseli.
-- `Set SDL_AMIGA_C2P system` zachowuje punkt odniesienia z graphics.library. Przy zasłoniętym oknie pojedynczego bufora SDL korzysta z RPort i przycinania systemowego. Dwie strony wymagają pełnej widoczności podczas zamiany.
+- The default `bm` path supports the 68020 and later, including rectangle updates. It converts a full-width strip in one call and narrower blocks one row at a time. For a partial word, the driver converts 32 pixels into a local array and merges the selected bits with the existing contents of each of the eight planes.
+- `Set SDL_AMIGA_C2P bm_040` selects a second loop on the 68040 and 68060. Kalms’s original code reads ahead at offsets 32 and 48 from the start of the block. The adaptation skips those reads in the last block and uses `bm` for a single block. It needs no padding after the pixel buffer.
+- `Set SDL_AMIGA_C2P system` selects the graphics.library reference path. If a window obscures a single-buffered screen, SDL uses the RPort and system clipping. Double buffering requires a fully visible window during the swap.
 
-W katalogu projektu przebieg dla obu procesorów można powtórzyć po zbudowaniu biblioteki SoftFloat.
+After building the SoftFloat library, repeat the runs for both processors from the project directory.
 
 ```powershell
 .\tests\build-c2p.ps1 -Phase after
@@ -21,63 +21,63 @@ foreach ( $cpu in @( '68040', '68060' ) )
 }
 ```
 
-## Integracja r13 z 26 grudnia 2026
+## Integration in r13, 26 December 2026
 
-[Wyniki 320 i 640 pikseli](../validation/2026-12-26-c2p/README.md) · [Przed integracją](../validation/2026-12-26-c2p/before.csv) · [Porównanie SDL_Flip](../validation/2026-12-26-c2p/comparison.csv)
+[Results at widths of 320 and 640 pixels](../validation/2026-12-26-c2p/README.md) · [Before integration](../validation/2026-12-26-c2p/before.csv) · [SDL_Flip comparison](../validation/2026-12-26-c2p/comparison.csv)
 
-Warianty static i shared z FPU oraz SoftFloat zawierają [adaptację procedury Kalmsa](../video/amigaos/SDL_aga_kalms.s). Wykorzystuje ona obie pętle `c2p1x1_8_c5_bm` dla płaszczyzn bez dodatkowego odstępu między wierszami. Kod przyjmuje argumenty ze stosu GCC, zaczyna w punkcie (0, 0) i nie potrzebuje bufora pomocniczego. Koniec odczytu wypada na ostatnim bloku 32 pikseli. Wariant `bm_040` z odczytem wyprzedzającym pozostaje tylko w benchmarku.
+Both static and shared builds, with FPU or SoftFloat, included an [adaptation of Kalms’s routine](../video/amigaos/SDL_aga_kalms.s). It used both `c2p1x1_8_c5_bm` loops for planes with no row padding. The code accepts arguments on the GCC stack, starts at (0, 0) and needs no scratch buffer. Reads end at the last 32-pixel block. In r13 the `bm_040` variant with read-ahead was available only in the benchmark.
 
-[Sterownik AGA](../video/amigaos/SDL_aga.c) używa konwertera przy pełnej aktualizacji z ciągłego bufora 8-bitowego o szerokości podzielnej przez 32. Pod blokadą warstwy sprawdza widoczność okna, przed zapisem czeka na blitter. Gdy układ pamięci lub widoczność nie pozwalają na bezpośredni zapis, korzysta z graphics.library. Polecenie `Set SDL_AMIGA_C2P system` przed inicjalizacją SDL wymusza ścieżkę systemową, a `Unset SDL_AMIGA_C2P` przywraca domyślną przy następnym starcie.
+The [AGA driver](../video/amigaos/SDL_aga.c) used the converter for full updates from a contiguous 8-bit buffer with a width divisible by 32. It checked window visibility with the layer locked and waited for the blitter before writing. Where the layout or visibility prevented direct writes, it used graphics.library. Run `Set SDL_AMIGA_C2P system` before initialization to force system conversion or `Unset SDL_AMIGA_C2P` to restore the default at the next launch.
 
-## Pierwszy test przed integracją
+## First test before integration
 
-[Surowe logi, ustawienia emulatora i sumy SHA-256](../validation/2026-12-25-c2p/) · [Czasy w ms](../validation/2026-12-25-c2p/timings.csv)
+[Raw logs, emulator settings and SHA-256 hashes](../validation/2026-12-25-c2p/) · [Timings in ms](../validation/2026-12-25-c2p/timings.csv)
 
-## Wynik z 25 grudnia 2026
+## Results from 25 December 2026
 
-Wszystkie sześć konwerterów przeszło kontrolę obrazu na czterech modelach CPU w obu trybach. Przy zapisie na ekran najkrótszą medianę w każdym z ośmiu porównań uzyskał `c2p1x1_8_c5_bm`. Wyniki poniżej pochodzą z wcześniejszego testu z maksymalną prędkością emulatora.
+All six converters passed image checks on four CPU models in both modes. For writes to the screen, `c2p1x1_8_c5_bm` had the lowest median in all eight comparisons. The following results come from the earlier test at maximum emulator speed.
 
-Mediany w ms na klatkę z powtórki przy jednym uruchomionym WinUAE. WCP oznacza `WriteChunkyPixels`. Kolumny od Flip do bm_040 dotyczą ekranu. Ostatnia kolumna dzieli czas Flip przez czas bm na ekranie.
+The table shows median milliseconds per frame from a repeat run with a single WinUAE instance. WCP means `WriteChunkyPixels`. The columns from Flip through bm_040 measure screen writes. The last column divides Flip time by on-screen bm time.
 
-| CPU | Tryb | Flip | WCP | bm | bm_040 | bm Fast | bm Chip | Kopia do Chip | Flip / bm |
+| CPU | Mode | Flip | WCP | bm | bm_040 | bm Fast | bm Chip | Copy to Chip | Flip / bm |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 68020 | 320×200 | 13,57 | 13,25 | 4,14 | 5,01 | 4,50 | 4,32 | 0,24 | 3,28× |
-| 68020 | 320×256 | 15,73 | 16,76 | 5,34 | 6,55 | 5,60 | 5,63 | 0,29 | 2,95× |
-| 68030 | 320×200 | 14,46 | 14,40 | 5,00 | 5,78 | 4,78 | 4,79 | 0,42 | 2,89× |
-| 68030 | 320×256 | 19,46 | 19,73 | 6,53 | 7,79 | 7,43 | 8,41 | 0,56 | 2,98× |
-| 68040 | 320×200 | 13,83 | 13,52 | 4,68 | 4,85 | 4,84 | 4,82 | 0,26 | 2,95× |
-| 68040 | 320×256 | 17,49 | 17,05 | 6,11 | 6,34 | 6,14 | 6,25 | 0,32 | 2,86× |
-| 68060 | 320×200 | 15,03 | 14,12 | 5,29 | 5,72 | 5,59 | 6,00 | 0,26 | 2,84× |
-| 68060 | 320×256 | 19,73 | 19,72 | 7,19 | 7,77 | 7,78 | 7,45 | 0,32 | 2,74× |
+| 68020 | 320×200 | 13.57 | 13.25 | 4.14 | 5.01 | 4.50 | 4.32 | 0.24 | 3.28× |
+| 68020 | 320×256 | 15.73 | 16.76 | 5.34 | 6.55 | 5.60 | 5.63 | 0.29 | 2.95× |
+| 68030 | 320×200 | 14.46 | 14.40 | 5.00 | 5.78 | 4.78 | 4.79 | 0.42 | 2.89× |
+| 68030 | 320×256 | 19.46 | 19.73 | 6.53 | 7.79 | 7.43 | 8.41 | 0.56 | 2.98× |
+| 68040 | 320×200 | 13.83 | 13.52 | 4.68 | 4.85 | 4.84 | 4.82 | 0.26 | 2.95× |
+| 68040 | 320×256 | 17.49 | 17.05 | 6.11 | 6.34 | 6.14 | 6.25 | 0.32 | 2.86× |
+| 68060 | 320×200 | 15.03 | 14.12 | 5.29 | 5.72 | 5.59 | 6.00 | 0.26 | 2.84× |
+| 68060 | 320×256 | 19.73 | 19.72 | 7.19 | 7.77 | 7.78 | 7.45 | 0.32 | 2.74× |
 
-W pierwszym przebiegu równolegle działał inny emulator. [Dodatkowy log 68020](../validation/2026-12-25-c2p/classic-C2P-68020/separate-planes.log) dokumentuje rozdzielone płaszczyzny przy 320×200. Druga zaczynała się 142 728 bajtów po pierwszej, a trzecia 8 000 bajtów po drugiej. Oba warianty `bitmap` poprawnie wyświetliły obraz. W powtórce płaszczyzny leżały kolejno w pamięci. Wyniki pierwszego przebiegu pominięto w tabeli i CSV.
+Another emulator was running during the first pass. The [additional 68020 log](../validation/2026-12-25-c2p/classic-C2P-68020/separate-planes.log) records non-contiguous planes at 320×200. The second started 142,728 bytes after the first and the third started 8,000 bytes after the second. Both `bitmap` variants displayed the image correctly. The planes were contiguous in the repeat run. The table and CSV exclude the first pass.
 
-## Konfiguracja
+## Configuration
 
-Ten sam statyczny `C2PBench` z `libSDL-68020-soft.a` działa na czterech profilach WinUAE z AGA, Kickstartem 3.1, 2 MiB Chip RAM i 128 MiB Z3 Fast RAM. Wszystkie używają `cpu_speed=max`, `cachesize=0` (JIT wyłączony), `cycle_exact=false` i `gfxcard_size=0`. Zegar EClock ma 709 379 Hz. Wyniki pozwalają porównać metody w danym przebiegu emulatora. Nie odwzorowują taktowania kart procesorowych ani przepustowości Chip RAM fizycznej Amigi.
+Four WinUAE profiles ran the same static `C2PBench` linked with `libSDL-68020-soft.a`. All used AGA, Kickstart 3.1, 2 MiB Chip RAM, 128 MiB Z3 Fast RAM, `cpu_speed=max`, `cachesize=0` (JIT disabled), `cycle_exact=false` and `gfxcard_size=0`. EClock ran at 709,379 Hz. Compare methods within a given emulator run. These figures cannot represent a physical accelerator’s clock speed or a real Amiga’s Chip RAM bandwidth.
 
-Program skompilowano z `-mcpu=68020 -msoft-float -mcrt=nix20`. Konwertery wykonują operacje całkowitoliczbowe. W kodzie rozruchowym klienta `___initlibraries` sprawdza bit `AFB_68881` przed zerowaniem FPCR i FPSR przez dwie instrukcje `fmove.l`. W profilach 68020 i 68030 ustawiono `fpu_model=0`, a odczytane `AttnFlags` wynosiły odpowiednio `0003` i `0007`. W profilach 68040 i 68060 FPU było włączone.
+The client used `-mcpu=68020 -msoft-float -mcrt=nix20`. The converters use integer operations. At startup, `___initlibraries` checks `AFB_68881` before clearing FPCR and FPSR with two `fmove.l` instructions. The 68020 and 68030 profiles used `fpu_model=0` and reported `AttnFlags` of `0003` and `0007` respectively. The 68040 and 68060 profiles had the FPU enabled.
 
-## Co sprawdza klient
+## What the client checks
 
-- `screen` mierzy pełną klatkę 320×200 lub 320×256 na prywatnym ekranie AGA o głębi 8 bitów. Porównuje `SDL_Flip`, samo `WriteChunkyPixels` i bezpośredni zapis przez `bm` oraz `bm_040`. Do każdej próby ekranowej wlicza `WaitBlit`. Pomija generowanie obrazu, zmianę palety i oczekiwanie na synchronizację pionową.
-- `fast` mierzy konwersję C2P wraz z zapisem wyniku do Fast RAM. Jest przybliżeniem kosztu konwersji bez dostępu do Chip RAM.
-- `chip` mierzy C2P z bezpośrednim zapisem do oddzielnego bufora w Chip RAM. Próba `copy` kopiuje gotowy obraz planarny z Fast do Chip przez osiem wywołań `memcpy`. To pomiar osobnej operacji. Czasów `fast` i `copy` nie należy dodawać w celu oszacowania konwersji bezpośredniej.
-- W buforach testowych wiersz zajmuje 40 bajtów, a początki kolejnych płaszczyzn dzieli 10 240 bajtów. W trybie 200 linii test sprawdza również nienaruszone przerwy. Warianty `normal` wymagają regularnego układu, więc dostają tylko kontrolowane bufory. Warianty `bitmap` czytają adresy płaszczyzn oraz `BytesPerRow` z systemowej struktury `BitMap`.
-- Każda seria zaczyna się od wyczyszczenia celu i jednej konwersji rozgrzewkowej. Przed pomiarem i po nim klient porównuje każdą linię ośmiu płaszczyzn z wzorcem wyliczonym bit po bicie. Sprawdza też 33 odczyty `ReadPixel` na ekranie lub znaczniki po obu stronach bufora. Losowanie deterministyczne daje wszystkim metodom identyczne piksele. SDL używa swojego bufora w Fast RAM.
-- Pięć serii w naprzemiennej kolejności, każda po co najmniej 50 ms według `ReadEClock` lub do 512 klatek. W logu `TIME` podaje wysokość, metodę, cel, numer serii, liczbę klatek i czas serii w taktach. CSV zawiera medianę, minimum i maksimum ze średnich czasów jednej klatki w seriach.
+- `screen` times a full 320×200 or 320×256 frame on a private 8-bit AGA screen. It compares `SDL_Flip`, `WriteChunkyPixels` alone and direct writes by `bm` and `bm_040`. Each screen test includes `WaitBlit` and excludes image generation, palette changes and vertical synchronization.
+- `fast` times conversion and output to Fast RAM to approximate the cost of conversion without Chip RAM access.
+- `chip` times conversion directly into a separate Chip RAM buffer. The `copy` test moves an existing planar image from Fast to Chip RAM with eight `memcpy` calls. This is a separate operation. Adding `fast` and `copy` times would give a misleading estimate of direct conversion.
+- The test buffers have 40 bytes per row and 10,240 bytes between plane starts. In 200-line mode the test also checks that the gaps remain untouched. The `normal` variants require a regular layout and run only on controlled buffers. The `bitmap` variants read the plane addresses and `BytesPerRow` from the system `BitMap` structure.
+- Each series starts by clearing the destination and running one warm-up conversion. Before and after timing, the client compares every row in all eight planes against a reference computed bit by bit. It also checks 33 `ReadPixel` samples on screen or guard bytes at both ends of a buffer. A deterministic generator gives every method identical pixels. SDL uses its own Fast RAM buffer.
+- Five series alternate the order of methods. Each runs for at least 50 ms according to `ReadEClock` or until it reaches 512 frames. Each `TIME` log entry gives height, method, destination, series number, frame count and elapsed ticks. The CSV reports the median, minimum and maximum of the per-series mean frame times.
 
-## Źródła i ograniczenia
+## Sources and limitations
 
-Mikael Kalms w [sekcji Legal](https://github.com/Kalmalyzer/kalms-c2p/blob/d8ecf79a3325615305dd800ae7704b518e0d9dda/readme.txt#L43-L56) oznaczył pliki spoza `others/` jako public domain. Dopuszcza modyfikację, redystrybucję i zastosowania komercyjne. Test korzysta wyłącznie z `normal/c2p1x1_8_c5_{gen,030,030_2,040}.s` i `bitmap/c2p1x1_8_c5_{bm,bm_040}.s`. Oryginalne procedury były linkowane wyłącznie do klienta pomiarowego.
+In the [Legal section](https://github.com/Kalmalyzer/kalms-c2p/blob/d8ecf79a3325615305dd800ae7704b518e0d9dda/readme.txt#L43-L56), Mikael Kalms placed the files outside `others/` in the public domain, allowing modification, redistribution and commercial use. The test uses only `normal/c2p1x1_8_c5_{gen,030,030_2,040}.s` and `bitmap/c2p1x1_8_c5_{bm,bm_040}.s`. Only the benchmark client linked the original routines.
 
-- Adapter wywołuje zwykłe `_init` dla wariantów liniowych. Pomija `_smcinit`. Rozmiar płaszczyzny jest ustalony przy składaniu. Wariant `030_2` używa dodatkowego bufora roboczego.
-- Część pętli odczytuje dane z wyprzedzeniem. Test rezerwuje 64 dodatkowe bajty za źródłem i zwiększa `CHUNKYYMAX` do 258 dla bufora roboczego.
-- Warianty `bitmap` wymagają szerokości podzielnej przez 32, pozycji X podzielnej przez 8 i ciągłych wierszy wejściowych. Bezpośredni zapis omija obsługę warstw i przycinanie przez system. Wyniki dotyczą pełnych, niezasłoniętych klatek. Dla dowolnych prostokątów, skoku wiersza lub innego układu okna trzeba zachować obecną ścieżkę systemową.
+- The adapter calls the regular `_init` for linear variants and skips `_smcinit`. Assembly fixes the plane size. The `030_2` variant needs an extra scratch buffer.
+- Some loops read ahead. The test reserves 64 extra bytes after the source and raises `CHUNKYYMAX` to 258 for the scratch buffer.
+- The `bitmap` variants require a width divisible by 32, an X position divisible by 8 and contiguous input rows. Direct writes bypass system layers and clipping. These results cover fully visible frames. The original implementation needed a system fallback for arbitrary rectangles, row pitches and window layouts.
 
-## Powtórzenie testu
+## Reproducing the test
 
-W PowerShellu z katalogu projektu, przy przygotowanej maszynie SDL z `tests/run-tests.ps1` i Gicie w PATH, wykonaj poniższe polecenia. Profil `Amiga SDL FORK TEST C2P` korzysta z osobnej kopii DH0 w `dev/sdl-c2p-machine`.
+Run the following in PowerShell from the project root with Git on PATH and the SDL machine prepared by `tests/run-tests.ps1`. The `Amiga SDL FORK TEST C2P` profile uses its own DH0 copy in `dev/sdl-c2p-machine`.
 
 ```powershell
 git clone https://github.com/Kalmalyzer/kalms-c2p.git build/kalms-c2p
@@ -91,7 +91,7 @@ foreach ( $cpu in @( '68060', '68020', '68030', '68040' ) )
 python tests/compare_c2p.py
 ```
 
-Na Amidze z AGA, AmigaOS 3.1, Fast RAM i procesorem 68020 lub nowszym skopiuj plik `build/c2p/C2PBench` i uruchom go w AmigaShell. Zapisz model CPU, taktowanie, typ pamięci, ustawienia cache i konfigurację rozszerzeń razem z logiem.
+On an Amiga with AGA, AmigaOS 3.1, Fast RAM and a 68020 or later, copy `build/c2p/C2PBench` and run it from AmigaShell. Save the CPU model, clock rate, memory type, cache settings and expansion hardware configuration with the log.
 
 ```text
 Stack 1048576
