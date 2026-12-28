@@ -29,7 +29,7 @@ Unset SDL_VIDEODRIVER
 
 AGA supports 8-bit fullscreen video. MiniGL and windowed video require RTG. On the WinUAE 68030/50 profile, presenting a 320 x 200 frame took 19.06 ms with Kalms and 69.27 ms before integration. WinUAE did not reproduce 68040 or 68060 frequency scaling. USB tests used synthetic states. Physical boards and USB transport remain unverified.
 
-[Development blog](https://druid-of-hacra.github.io/devlog/sdl12-rtg-r13/) · [Release checks](https://github.com/DrUiD-of-HaCra/SDL12-RTG/tree/1.2.15-shared-r13/validation/2026-12-26-r13) · [C2P measurements](https://github.com/DrUiD-of-HaCra/SDL12-RTG/tree/1.2.15-shared-r13/validation/2026-12-26-c2p) · [Gamepad notes](https://github.com/DrUiD-of-HaCra/SDL12-RTG/blob/1.2.15-shared-r13/docs/SDL12-gamepads.md)
+[Development blog](https://druid-of-hacra.github.io/devlog/sdl12-rtg-r13/) · [Release checks](https://github.com/DrUiD-of-HaCra/SDL12-RTG/tree/1.2.15-shared-r13/validation/2026-12-26-r13) · [C2P measurements](https://github.com/DrUiD-of-HaCra/SDL12-RTG/tree/8eff2179ffa8f483def2586bd1c465523cb55685/validation/2026-12-26-c2p) · [Gamepad notes](https://github.com/DrUiD-of-HaCra/SDL12-RTG/blob/8eff2179ffa8f483def2586bd1c465523cb55685/docs/SDL12-gamepads.md)
 
 ## SHA-256
 
