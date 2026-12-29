@@ -1,0 +1,2 @@
+SDL AMMX LOAD=128 STORE=128
+PASS 256 forms, 65520 other primary words, 65520 unsupported extensions, 7 disabled configurations

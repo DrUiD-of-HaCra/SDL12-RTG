@@ -1,0 +1,25 @@
+CFG config_description => 200
+Amiga SDL FORK TEST Timing68k
+CFG cpu_model => 200
+68060
+CFG cpu_speed => 200
+real
+CFG cpu_frequency => 200
+28375160
+CFG cpu_multiplier => 404
+CFG blitter_cycle_exact => 200
+true
+CFG cachesize => 200
+0
+CFG cpu_memory_cycle_exact => 200
+true
+CFG cpu_compatible => 200
+true
+CFG cpu_cycle_exact => 200
+true
+CFG cpu_data_cache => 200
+true
+CFG gfxcard_size => 404
+CFG chipset => 200
+aga
+CPU=68060, FPU=68060 (host 64b), MMU=0, JIT=0. ~cycle-exact

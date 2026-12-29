@@ -5,7 +5,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path( __file__ ).resolve( ).parents[1]
-CLIENTS = ( 'accelerator', 'window-updates', 'rtg-modes', 'ahi', 'aga' )
+CLIENTS = ( 'accelerator', 'blits', 'pixels', 'window-updates', 'rtg-modes', 'ahi', 'aga' )
 
 
 # Collect the two independent toolchain outputs and check the resident pair.

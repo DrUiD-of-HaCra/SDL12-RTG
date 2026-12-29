@@ -29,7 +29,7 @@ $libs = @{
 Copy-Item -LiteralPath "$fork\build\shared-$target\SDL12RTG.library" -Destination $output
 foreach ( $kind in $libs.Keys )
 {
-    foreach ( $name in @( 'aga', 'accelerator', 'window-updates', 'ahi', 'rtg-modes' ) )
+    foreach ( $name in @( 'aga', 'accelerator', 'blits', 'pixels', 'window-updates', 'ahi', 'rtg-modes' ) )
     {
         & m68k-amigaos-gcc.exe @flags "$PSScriptRoot\$name.c" $libs[$kind] -lm -o "$output\$name-$kind"
         if ( $LASTEXITCODE )

@@ -23,11 +23,36 @@ shared libraries separate. The static probes require no installation.
   Unset SDL_VIDEODRIVER
 
 Repeat in the matching AMMX drawer and save to RAM:ammx.log. Report
-the core version and AttnFlags. The AMMX build uses vector copies only
-with CPU flag bit 10, eight-byte aligned input and output and packed
-spans of at least 128 bytes. The last aligned RAM test always supplies
+the core version and AttnFlags. The AMMX build uses vector copies with
+CPU flag bit 10 and eight-byte aligned spans of at least 128 bytes.
+Rows with gaps can use an aligned middle section after a short scalar
+prefix if both addresses have the same alignment. The RAM test supplies
 aligned buffers. If attn080=0, the 68k fallback was used. The test
 checks 14 copies including guarded boundaries, tails and misalignment.
+Use the optional binaries only with a core that supports LOAD, STORE,
+UNPACK1632, PACK3216, PAND, VPERM, PCMPEQW, BSEL, PAVGB, PSUBW, PMULL
+and PADDW. Do not force bit 10 on a physical system.
+
+Run the following command first in the standard drawer, then in the
+corresponding AMMX drawer with a different output filename.
+
+  pixels-static >RAM:pixels-standard.log
+
+Check for PASS pixels. The test verifies all RGB565 colours, row padding,
+unaligned buffers and clipped fills. It reports separate RAM times for
+32-bit fills and RGB565 to BGRX conversion. Each result is the total
+in milliseconds for 32 frames at 320x200 or 16 frames at 640x480.
+Use the same clock, memory type and system load for both runs.
+Repeat this procedure with the row blitter test.
+
+  blits-static >RAM:blits-standard.log
+
+Use a different output filename in the AMMX drawer. Expect 480 guarded
+blits and PASS blits. The test measures four RAM operations per line at
+320x200 and 640x480 with padded rows. Compare each hash between builds.
+The labels pack565, swap, key, half, pixel and copy identify XRGB to
+RGB565, XRGB to BGRX, colour key, surface alpha 128, per-pixel alpha
+and row copies. No screen presentation is included in these times.
 WinUAE measurements do not establish native AMMX performance.
 
 PiStorm / Emu68 and Vampire / ApolloOS with RTG

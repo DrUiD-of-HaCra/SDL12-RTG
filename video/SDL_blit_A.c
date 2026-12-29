@@ -23,6 +23,9 @@
 
 #include "SDL_video.h"
 #include "SDL_blit.h"
+#ifdef SDL_AMIGA_AMMX
+#include "amigaos/SDL_ammx.h"
+#endif
 
 /*
   In Visual C, VC6 has mmintrin.h in the "Processor Pack" add-on.
@@ -2759,9 +2762,39 @@ static inline __attribute__((always_inline)) void RTG_Alpha32( SDL_BlitInfo *inf
     {
         const Uint32 *src = (const Uint32 *)srow;
         Uint32 *dst = (Uint32 *)drow;
+        int start = 0;
+#ifdef SDL_AMIGA_AMMX
+        int first = keyed ? -1 : SDL_AMMXPrefix32( src, dst, width );
+        if ( first >= 0 )
+        {
+            if ( first )
+            {
+                Uint32 p = src[0];
+                Uint32 a = pixel ? (rgbx ? p & 255 : p >> 24) : opacity;
+                if ( a )
+                {
+                    dst[0] = RTG_Blend32( rgbx ? p >> 8 : p, dst[0], a );
+                }
+            }
+            int pairs = (width-first) / 2;
+            if ( pixel )
+            {
+                (rgbx ? SDL_PixelRGBAAMMX : SDL_PixelARGBAMMX)( src + first, dst + first, pairs, 0 );
+            }
+            else if ( opacity == 128 )
+            {
+                (rgbx ? SDL_HalfRGBXAMMX : SDL_HalfXRGBAMMX)( src + first, dst + first, pairs, opacity );
+            }
+            else
+            {
+                (rgbx ? SDL_SurfaceRGBXAMMX : SDL_SurfaceXRGBAMMX)( src + first, dst + first, pairs, opacity );
+            }
+            start = first + pairs * 2;
+        }
+#endif
         if ( !pixel && opacity == 128 )
         {
-            for ( int x = 0; x < width; ++x )
+            for ( int x = start; x < width; ++x )
             {
                 Uint32 p = src[x];
                 if ( !keyed || p != key )
@@ -2772,7 +2805,8 @@ static inline __attribute__((always_inline)) void RTG_Alpha32( SDL_BlitInfo *inf
         }
         else
         {
-            for ( int x = 0; x < width; ++x )
+            #pragma GCC unroll 2
+            for ( int x = start; x < width; ++x )
             {
                 Uint32 p = src[x];
                 Uint32 a = pixel ? (rgbx ? p & 255 : p >> 24) : opacity;

@@ -1,0 +1,6 @@
+AttnFlags=008f attn080=0
+PASS RGB565 to BGRX 65536 colors and 32 row cases
+PASS 48 fills with clipping, pitch, tails and guards
+RAM 320x200 frames=32 fill32_ms=29 rgb565_bgrx_ms=140
+RAM 640x480 frames=16 fill32_ms=67 rgb565_bgrx_ms=321
+PASS pixels

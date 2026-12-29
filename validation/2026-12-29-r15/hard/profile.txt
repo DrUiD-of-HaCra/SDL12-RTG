@@ -1,0 +1,7 @@
+cpu_model=68060
+fpu_model=68060
+cpu_speed=max
+cachesize=0
+chipset=aga
+gfxcard_size=0
+rtg_nocustom=false

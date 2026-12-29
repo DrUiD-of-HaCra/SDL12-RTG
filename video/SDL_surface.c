@@ -28,6 +28,9 @@
 #include "SDL_RLEaccel_c.h"
 #include "SDL_pixels_c.h"
 #include "SDL_leaks.h"
+#ifdef SDL_AMIGA_AMMX
+#include "amigaos/SDL_ammx.h"
+#endif
 
 
 /* Public routines */
@@ -585,6 +588,57 @@ static int SDL_FillRect4(SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color)
 	return -1;
 }
 
+#ifdef SDL_AMIGA_AMMX
+
+// Fill locked software rows without crossing the clipped area or its padding.
+static int SDL_TryFillAMMX( SDL_Surface *dst, const SDL_Rect *rect, Uint8 *row, Uint32 color )
+{
+    const int bpp = dst->format->BytesPerPixel;
+    size_t bytes = rect->w * bpp;
+    int rows = rect->h;
+    const size_t head = (-(ULONG)row) & 7;
+    if ( !rows || !bytes || (dst->flags & SDL_HWSURFACE) || (head & (bpp-1)) ||
+         (bpp != 1 && bpp != 2 && bpp != 4) || !(SysBase->AttnFlags & AFF_68080) )
+    {
+        return 0;
+    }
+    if ( bytes == dst->pitch )
+    {
+        bytes *= rows;
+        rows = 1;
+    }
+    if ( bytes < 128 + head || (rows > 1 && (dst->pitch & 7)) )
+    {
+        return 0;
+    }
+    if ( bpp == 1 )
+    {
+        color = (color & 255) * 0x01010101UL;
+    }
+    else if ( bpp == 2 )
+    {
+        color = (color & 65535) | (color<<16);
+    }
+    // A pixel-aligned prefix brings ordinary 4-byte aligned SDL buffers to 8 bytes.
+    const size_t blocks = (bytes-head) / 32;
+    const size_t tail = head + blocks * 32;
+    for ( int y = 0; y < rows; ++y )
+    {
+        for ( size_t i = 0; i < head; ++i )
+        {
+            row[i] = ((const Uint8 *)&color)[i&3];
+        }
+        SDL_AmigaFillAMMX( row + head, color, blocks );
+        for ( size_t i = tail; i < bytes; ++i )
+        {
+            row[i] = ((const Uint8 *)&color)[i&3];
+        }
+        row += dst->pitch;
+    }
+    return 1;
+}
+#endif
+
 /*
  * This function performs a fast fill of the given rectangle with 'color'
  */
@@ -643,6 +697,13 @@ int SDL_FillRect(SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color)
 	}
 	row = (Uint8 *)dst->pixels+dstrect->y*dst->pitch+
 			dstrect->x*dst->format->BytesPerPixel;
+#ifdef SDL_AMIGA_AMMX
+    if ( SDL_TryFillAMMX( dst, dstrect, row, color ) )
+    {
+        SDL_UnlockSurface( dst );
+        return 0;
+    }
+#endif
 	if ( dst->format->palette || (color == 0) ) {
 		x = dstrect->w*dst->format->BytesPerPixel;
 		if ( !color && !((uintptr_t)row&3) && !(x&3) && !(dst->pitch&3) ) {

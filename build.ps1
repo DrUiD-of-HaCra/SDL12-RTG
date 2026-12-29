@@ -1,4 +1,4 @@
-param ( [ValidateSet( '68020', '68030', '68040', '68060' )][string]$Cpu = '68020', [switch]$Install, [switch]$Shared, [switch]$SoftFloat, [switch]$AMMX, [string]$DevRoot = $env:AMIGA_DEV_ROOT )
+param ( [ValidateSet( '68020', '68030', '68040', '68060' )][string]$Cpu = '68020', [switch]$Install, [switch]$Shared, [switch]$SoftFloat, [switch]$AMMX, [switch]$Isolated, [string]$DevRoot = $env:AMIGA_DEV_ROOT )
 $ErrorActionPreference = 'Stop'
 $amiRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if ( !$DevRoot )
@@ -40,7 +40,7 @@ try
         Write-Host "Built build/shared-$target/SDL12RTG.library and libSDL12RTG.a"
         return
     }
-    if ( $SoftFloat -or $AMMX )
+    if ( $SoftFloat -or $AMMX -or $Isolated )
     {
         & "$dev\make\ucrt64\bin\mingw32-make.exe" @args -j4 isolated > build/soft-build.log
         if ( $LASTEXITCODE )

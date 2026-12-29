@@ -409,6 +409,29 @@ static void AGA_Update( _THIS, int count, SDL_Rect *rects )
         int bottom = SDL_min( s->h, r->y + r->h );
         if ( right > x && bottom > y )
         {
+            // Combine consecutive tiles only when their union is a rectangle.
+            // Compare clipped coordinates and leave the caller's list untouched.
+            while ( i + 1 < count )
+            {
+                const SDL_Rect *next = rects + i + 1;
+                int nx = SDL_max( 0, next->x );
+                int ny = SDL_max( 0, next->y );
+                int nr = SDL_min( s->w, next->x + next->w );
+                int nb = SDL_min( s->h, next->y + next->h );
+                if ( nx == right && ny == y && nb == bottom && nr > nx )
+                {
+                    right = nr;
+                }
+                else if ( ny == bottom && nx == x && nr == right && nb > ny )
+                {
+                    bottom = nb;
+                }
+                else
+                {
+                    break;
+                }
+                ++i;
+            }
             Uint8 *src = (Uint8 *)s->pixels + y * s->pitch + x;
             struct RastPort *rp = SDL_Window->RPort;
             if ( AGA_PresentRect( this, s, rp, x, y, right, bottom ) )

@@ -1,0 +1,74 @@
+SDL12-RTG 1.2.15 r15 and SDL12RTG.library 1.16
+=============================================
+
+Development blog
+https://druid-of-hacra.github.io/devlog/sdl12-rtg-r15/
+
+Changes in r15
+--------------
+
+- XRGB to RGB565 conversion packs two pixels at a time.
+- RGB565 conversion preserves odd byte pitches and short rows.
+- Color-key blits use an unrolled loop.
+- The general RGBX alpha loop processes more pixels per iteration.
+- AGA combines adjacent tiles before chunky-to-planar conversion.
+- Gaps and unreported pixels keep their original contents.
+- CPU builds cover the 68020, 68030, 68040 and 68060.
+- Each CPU build comes in FPU and SoftFloat versions.
+- Separate AC68080 AMMX builds include padded copies and fills.
+- AMMX also handles selected pixel conversions, color keys and alpha.
+- SDL12RTG.library 1.16 keeps the r14 vectors and GCC stack ABI.
+
+Choosing a build
+----------------
+
+Use the top-level files on a 68020 or later with an FPU. Use the Soft
+drawer on a CPU without an FPU or when unsure. Match the application's
+floating-point options to its SDK. A Soft library cannot remove FPU
+instructions already present in an application or another library.
+
+The 020 build is the default. Choose a matching processor in
+Variants/FPU or Variants/Soft. AMMX/FPU and AMMX/Soft are optional
+builds for AC68080 systems with working AMMX. Confirm support on the
+board before using them. PiStorm users should choose a standard build.
+
+Try AGA
+-------
+
+  Stack 1048576
+  Set SDL_VIDEODRIVER AGA
+  Soft/Examples/aga-check
+  Unset SDL_VIDEODRIVER
+
+On a machine with RTG modes SDL chooses RTG first. The AGA driver
+opens a private 8-plane screen. Request SDL_FULLSCREEN at 8 bpp and
+set the palette with SDL_SetColors. Windowed video and MiniGL require RTG.
+Most of the windowed examples need RTG.
+
+Request SDL_DOUBLEBUF and check the returned flag. Use SDL_Flip for
+each complete frame. Refresh surface->pixels after a successful flip.
+When another window obscures the screen, retry after it moves away.
+On 320x200 the extra page takes about 64 KB of Chip RAM and another
+64 KB for the chunky buffer. SDL can fall back to a single buffer.
+
+Mikael Kalms' converter handles full frames and partial updates on
+visible packed screens with a width divisible by 32 and zero origin.
+Use Set SDL_AMIGA_C2P system for system conversion or try
+Set SDL_AMIGA_C2P bm_040 on 040/060. Unset SDL_AMIGA_C2P restores the
+default next time. The standard binaries require no AMMX instructions.
+
+In WinUAE on a 68040 at 50 MHz, updating a 320x64 strip as twenty
+adjacent tiles took 6.21 ms per batch in r15 and 22.78 ms in r14.
+These times measure SDL_UpdateRects and WaitBlit on a PAL AGA screen.
+Real PiStorm and Vampire performance remains unverified.
+
+Try a controller
+----------------
+
+Connect the pad before starting the game. Run Soft/Examples/gamepad-probe
+to inspect the controls, or try input-check on RTG. USB pads require a
+compatible USB stack and driver. Classic joysticks and CD32 pads use
+lowlevel.library V40. Set SDL_AMIGA_JOYSTICK cd32 selects digital
+directions on axes 0 and 1. Unset SDL_AMIGA_JOYSTICK restores the
+default mapping. USB tests used synthetic states and emulated CD32
+input. Physical USB transport remains unverified.

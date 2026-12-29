@@ -1,0 +1,13 @@
+AttnFlags=84ff
+320x200x16 pitch=640 masks=0000f800,000007e0,0000001f format=12
+ram frames=1784 ms=400
+present frames=91 ms=400
+copy+present frames=83 ms=403
+320x200x32 pitch=1280 masks=0000ff00,00ff0000,ff000000 format=12
+ram frames=843 ms=400
+present frames=617 ms=400
+copy+present frames=378 ms=400
+PASS 14 packed copies with guards
+aligned 320x200x32 attn080=1
+ram frames=363 ms=400
+PASS accelerator

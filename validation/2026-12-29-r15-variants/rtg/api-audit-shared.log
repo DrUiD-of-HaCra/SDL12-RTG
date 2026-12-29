@@ -1,0 +1,8 @@
+PASS CD guards drives=0
+PASS strings and errors
+PASS file RWops
+PASS WAV and saturated mix
+PASS RWops endian BMP surfaces
+PASS video driver
+PASS events keyboard caption
+PASS API audit

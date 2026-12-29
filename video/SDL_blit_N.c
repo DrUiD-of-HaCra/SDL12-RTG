@@ -25,6 +25,9 @@
 #include "SDL_endian.h"
 #include "SDL_cpuinfo.h"
 #include "SDL_blit.h"
+#ifdef SDL_AMIGA_AMMX
+#include "amigaos/SDL_ammx.h"
+#endif
 
 /* Functions to blit from N-bit surfaces to other surfaces */
 #ifdef APOLLO_BLIT
@@ -1105,8 +1108,119 @@ static void Blit_RGB888_RGB555(SDL_BlitInfo *info)
 	                     (((src[LO])&0x0000FC00)>>5)| \
 	                     (((src[LO])&0x000000F8)>>3); \
 }
-static void Blit_RGB888_RGB565(SDL_BlitInfo *info)
+
+#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+
+// Transpose two big-endian XRGB pixels into XR and GB word pairs.
+static inline Uint32 RTG_Pack565Pair( Uint32 a, Uint32 b )
 {
+    Uint32 gb;
+    __asm__ ( "move.l %0,%2\n\t"
+              "swap %2\n\t"
+              "move.w %1,%2\n\t"
+              "swap %1\n\t"
+              "move.w %1,%0"
+              : "+d"( a ), "+d"( b ), "=&d"( gb ) : : "cc" );
+    return ((a<<8) & 0xf800f800u) | ((gb>>5) & 0x07e007e0u) | ((gb>>3) & 0x001f001fu);
+}
+
+// Permit two-byte alignment on the normal path. An odd row uses byte access.
+typedef Uint32 RTG_WordPair __attribute__(( aligned( 2 ), may_alias ));
+typedef Uint16 RTG_Word __attribute__(( may_alias ));
+
+// Pack two pixels at a time and advance by the original byte pitches.
+static void RTG_Pack565( SDL_BlitInfo *info )
+{
+    const Uint8 *s = info->s_pixels;
+    Uint8 *d = info->d_pixels;
+    const int width = info->d_width;
+    for ( int y = 0; y < info->d_height; ++y )
+    {
+        if ( ((uintptr_t)s | (uintptr_t)d) & 1 )
+        {
+            for ( int x = 0; x < width; ++x )
+            {
+                const Uint8 *rgb = s + 4 * x;
+                d[2 * x] = (rgb[1]&0xf8) | (rgb[2]>>5);
+                d[2 * x + 1] = ((rgb[2]&0x1c)<<3) | (rgb[3]>>3);
+            }
+        }
+        else
+        {
+            const RTG_WordPair *src = (const RTG_WordPair *)s;
+            RTG_WordPair *dst = (RTG_WordPair *)d;
+            int left = width;
+            #pragma GCC unroll 4
+            while ( left >= 2 )
+            {
+                *dst++ = RTG_Pack565Pair( src[0], src[1] );
+                src += 2;
+                left -= 2;
+            }
+            if ( left )
+            {
+                Uint32 pixel = *src;
+                *(RTG_Word *)dst = ((pixel>>8)&0xf800) | ((pixel>>5)&0x07e0) | ((pixel>>3)&0x001f);
+            }
+        }
+        s += width * 4 + info->s_skip;
+        d += width * 2 + info->d_skip;
+    }
+}
+#endif
+
+// Reduce XRGB to RGB565, retaining byte strides for non-packed input.
+static void Blit_RGB888_RGB565( SDL_BlitInfo *info )
+{
+#ifdef SDL_AMIGA_AMMX
+    if ( info->d_width >= 32 && !(((ULONG)info->s_pixels | info->s_skip) & 3) &&
+         !(((ULONG)info->d_pixels | info->d_skip) & 1) && (SysBase->AttnFlags & AFF_68080) )
+    {
+        const Uint8 *s = info->s_pixels;
+        Uint8 *d = info->d_pixels;
+        for ( int y = 0; y < info->d_height; ++y )
+        {
+            const Uint32 *in = (const Uint32 *)s;
+            Uint16 *out = (Uint16 *)d;
+            int x = 0;
+            int first = ((-(ULONG)d) & 7) / 2;
+            if ( !((ULONG)d & 1) && !((ULONG)in & 3) )
+            {
+                // In the shifted case, leave a scalar pixel at each end for the
+                // overlapping vector loads. A four-pixel prefix preserves alignment.
+                int shifted = ((ULONG)(in+first) & 4) != 0;
+                if ( shifted && !first )
+                {
+                    first = 4;
+                }
+                for ( ; x < first; ++x )
+                {
+                    RGB888_RGB565( (out+x), (in+x) );
+                }
+                int groups = (info->d_width-first-shifted) / 4;
+                if ( shifted )
+                {
+                    SDL_PackOffset565AMMX( in + first - 1, out + first, groups );
+                }
+                else
+                {
+                    SDL_Pack565AMMX( in + first, out + first, groups );
+                }
+                x += groups * 4;
+            }
+            for ( ; x < info->d_width; ++x )
+            {
+                RGB888_RGB565( (out+x), (in+x) );
+            }
+            s += info->d_width * 4 + info->s_skip;
+            d += info->d_width * 2 + info->d_skip;
+        }
+        return;
+    }
+#endif
+#if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+    RTG_Pack565( info );
+#else
 #ifndef USE_DUFFS_LOOP
 	int c;
 #endif
@@ -1210,6 +1324,7 @@ static void Blit_RGB888_RGB565(SDL_BlitInfo *info)
 		}
 	}
 #endif /* USE_DUFFS_LOOP */
+#endif
 }
 
 #endif /* SDL_HERMES_BLITTERS */
@@ -1995,58 +2110,70 @@ static void BlitNto1(SDL_BlitInfo *info)
  * dispatch unchanged. Skips are bytes, not pixels: pitches need not be /4.
  * uint32 accesses require the same alignment as the existing SDL blitters. */
 #if defined( __mc68000__ ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
-#define RTG_BLIT32( NAME, EXPR )                                                                             \
-    static void NAME( SDL_BlitInfo *info )                                                                   \
-    {                                                                \
-        int y, x, width = info->d_width;                                                                     \
-        Uint8 *srow = info->s_pixels, *drow = info->d_pixels;                                                \
-        const Uint32 rgbmask = info->src->Rmask | info->src->Gmask | info->src->Bmask;                       \
-        if ( width <= 0 || info->d_height <= 0 )                                                             \
-            return;                                                                                          \
-        for ( y = 0; y < info->d_height; ++y )                                                               \
-        {                                                             \
-            const Uint32 *src = (const Uint32 *)srow;                                                        \
-            Uint32 *dst = (Uint32 *)drow;                                                                    \
-            for ( x = 0; x < width; ++x )                                                                    \
-            {                                                                  \
-                Uint32 p = src[x];                                                                           \
-                dst[x] = ( EXPR );                                                                           \
-            }                                                                                                \
-            srow += width * 4 + info->s_skip;                                                                \
-            drow += width * 4 + info->d_skip;                                                                \
-        }                                                                                                    \
+#ifdef SDL_AMIGA_AMMX
+// Process a possible leading pixel, followed by aligned pairs. Leave the tail to C.
+#define RTG_VECTOR32( FN, KEYED, EXPR ) \
+    int first = SDL_AMMXPrefix32( src, dst, width ); \
+    if ( first >= 0 ) \
+    { \
+        if ( first ) \
+        { \
+            Uint32 p = src[0]; \
+            if ( !(KEYED) || p != key ) \
+            { \
+                dst[0] = (EXPR); \
+            } \
+        } \
+        int pairs = (width-first) / 2; \
+        SDL_##FN##AMMX( src + first, dst + first, pairs, rgbmask, key ); \
+        x = first + pairs * 2; \
     }
-RTG_BLIT32( BlitRTG32Left8, p << 8 )
-RTG_BLIT32( BlitRTG32Right8, p >> 8 )
-RTG_BLIT32( BlitRTG32Swap, SDL_Swap32( p &rgbmask ) )
-#undef RTG_BLIT32
+#else
+#define RTG_VECTOR32( FN, KEYED, EXPR )
+#endif
 
-#define RTG_KEY32( NAME, EXPR )                                                                              \
-    static void NAME( SDL_BlitInfo *info )                                                                   \
-    {                                                                \
-        int y, x;                                                                                            \
-        Uint8 *s = info->s_pixels, *d = info->d_pixels;                                                      \
-        Uint32 key = info->src->colorkey;                                                                    \
-        Uint32 rgbmask = info->src->Rmask | info->src->Gmask | info->src->Bmask;                             \
-        for ( y = 0; y < info->d_height; y++ )                                                               \
-        {                                                             \
-            const Uint32 *src = (const Uint32 *)s;                                                           \
-            Uint32 *dst = (Uint32 *)d;                                                                       \
-            for ( x = 0; x < info->d_width; x++ )                                                            \
-            {                                                          \
-                Uint32 p = src[x];                                                                           \
-                if ( p != key )                                                                              \
-                    dst[x] = ( EXPR );                                                                       \
-            }                                                                                                \
-            s += info->d_width * 4 + info->s_skip;                                                           \
-            d += info->d_width * 4 + info->d_skip;                                                           \
-        }                                                                                                    \
+// Unroll keyed rows only. Opaque conversions have a cheaper scalar loop.
+#define RTG_UNROLL_0
+#define RTG_UNROLL_1 _Pragma( "GCC unroll 4" )
+
+// Generate the keyed and opaque variants with identical scalar pixel semantics.
+#define RTG_BLIT32( NAME, FN, KEYED, EXPR ) \
+    static void NAME( SDL_BlitInfo *info ) \
+    { \
+        const int width = info->d_width; \
+        const Uint32 key = info->src->colorkey; \
+        const Uint32 rgbmask = info->src->Rmask | info->src->Gmask | info->src->Bmask; \
+        Uint8 *s = info->s_pixels, *d = info->d_pixels; \
+        for ( int y = 0; y < info->d_height; ++y ) \
+        { \
+            const Uint32 *src = (const Uint32 *)s; \
+            Uint32 *dst = (Uint32 *)d; \
+            int x = 0; \
+            RTG_VECTOR32( FN, KEYED, EXPR ) \
+            RTG_UNROLL_##KEYED \
+            for ( ; x < width; ++x ) \
+            { \
+                Uint32 p = src[x]; \
+                if ( !(KEYED) || p != key ) \
+                { \
+                    dst[x] = (EXPR); \
+                } \
+            } \
+            s += width * 4 + info->s_skip; \
+            d += width * 4 + info->d_skip; \
+        } \
     }
-RTG_KEY32( BlitRTGKeyLeft8, p << 8 )
-RTG_KEY32( BlitRTGKeyRight8, p >> 8 )
-RTG_KEY32( BlitRTGKeySwap, SDL_Swap32( p &rgbmask ) )
-RTG_KEY32( BlitRTGKeyCopy, p &rgbmask )
-#undef RTG_KEY32
+RTG_BLIT32( BlitRTG32Left8, Left, 0, p << 8 )
+RTG_BLIT32( BlitRTG32Right8, Right, 0, p >> 8 )
+RTG_BLIT32( BlitRTG32Swap, Swap, 0, SDL_Swap32( p & rgbmask ) )
+RTG_BLIT32( BlitRTGKeyLeft8, KeyLeft, 1, p << 8 )
+RTG_BLIT32( BlitRTGKeyRight8, KeyRight, 1, p >> 8 )
+RTG_BLIT32( BlitRTGKeySwap, KeySwap, 1, SDL_Swap32( p & rgbmask ) )
+RTG_BLIT32( BlitRTGKeyCopy, KeyCopy, 1, p & rgbmask )
+#undef RTG_BLIT32
+#undef RTG_VECTOR32
+#undef RTG_UNROLL_0
+#undef RTG_UNROLL_1
 
 // Select a matching opaque 32-bit blit implementation.
 static SDL_loblit RTG_Opaque32Blitter( SDL_PixelFormat *src, SDL_PixelFormat *dst )
@@ -2445,11 +2572,24 @@ static void Blit_RGB565_BGRX( SDL_BlitInfo *info )
 {
     const Uint8 *srcrow = info->s_pixels;
     Uint8 *dstrow = info->d_pixels;
+#ifdef SDL_AMIGA_AMMX
+    const int vector = info->d_width >= 32 && (SysBase->AttnFlags & AFF_68080);
+#endif
     for ( int y = 0; y < info->d_height; ++y )
     {
         const Uint8 *src = srcrow;
         Uint32 *dst = (Uint32 *)dstrow;
-        for ( int x = 0; x < info->d_width; ++x )
+        int x = 0;
+#ifdef SDL_AMIGA_AMMX
+        if ( vector && !(((ULONG)src | (ULONG)dst) & 7) )
+        {
+            x = info->d_width & ~3;
+            SDL_Amiga565BGRXAMMX( src, dst, x / 4 );
+            src += x * 2;
+            dst += x;
+        }
+#endif
+        for ( ; x < info->d_width; ++x )
         {
             *dst++ = bgrx_high[src[0]] | bgrx_low[src[1]];
             src += 2;

@@ -28,14 +28,7 @@
 #include "SDL_pixels_c.h"
 
 #ifdef SDL_AMIGA_AMMX
-#include <exec/execbase.h>
-#include <proto/exec.h>
-#ifndef AFF_68080
-#define AFF_68080 (1UL<<10)
-#endif
-
-// Copy a positive number of aligned 32-byte blocks on an AMMX build.
-extern void SDL_AmigaCopyAMMX( const Uint8 *src, Uint8 *dst, size_t blocks );
+#include "amigaos/SDL_ammx.h"
 #endif
 
 #if defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__)) && SDL_ASSEMBLY_ROUTINES
@@ -192,6 +185,34 @@ static void SDL_BlitCopy( SDL_BlitInfo *info )
 	dstskip = w+info->d_skip;
 
 #if defined( SDL_CLASSIC_RTG ) && !defined( SDL_DISABLE_RTG_FAST_BLITS )
+#ifdef SDL_AMIGA_AMMX
+    // Align each independent row without reading padding or touching adjacent pixels.
+    if ( (info->s_skip || info->d_skip) && w >= 128 && h > 0 && (SysBase->AttnFlags & AFF_68080) )
+    {
+        for ( int y = 0; y < h; ++y )
+        {
+            int head = (-(ULONG)src) & 7;
+            int done = 0;
+            if ( !(((ULONG)src ^ (ULONG)dst) & 7) && w - head >= 128 )
+            {
+                if ( head )
+                {
+                    SDL_memcpy( dst, src, head );
+                }
+                int blocks = (w-head) / 32;
+                SDL_AmigaCopyAMMX( src + head, dst + head, blocks );
+                done = head + blocks * 32;
+            }
+            if ( done < w )
+            {
+                SDL_memcpy( dst + done, src + done, w - done );
+            }
+            src += srcskip;
+            dst += dstskip;
+        }
+        return;
+    }
+#endif
     // A packed rectangle is one span. Overlapping self-blits use SDL_BlitCopyOverlap.
     if ( !info->s_skip && !info->d_skip && w > 0 && h > 0 )
     {

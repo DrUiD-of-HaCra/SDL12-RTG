@@ -2,9 +2,25 @@
 
 Build and run the [sixteen AmigaShell examples](examples/README.md) to try fullscreen page flipping, YUV playback, partial window updates, sprite blending, AHI audio, game controllers, relative mouse motion, threads, timers and Workbench integration.
 
-Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.15-r14/README.txt) and [shared](release/1.2.15-shared-r14/README.txt) installation instructions.
+Open [SDL12-RTG.code-workspace](SDL12-RTG.code-workspace) in VS Code, or open this repository as a project in your coding agent. The workspace includes build tasks for the static and shared libraries and a native WinUAE test task. The [project instructions](AGENTS.md) cover the toolchain, emulator, ABI, test evidence and current work. See the [static](release/1.2.15-r15/README.txt) and [shared](release/1.2.15-shared-r15/README.txt) installation instructions.
 
-[Development blog](https://druid-of-hacra.github.io/devlog/sdl12-rtg-r14/) · [Static r14](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-r14) · [Shared r14](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-shared-r14)
+[Development blog](https://druid-of-hacra.github.io/devlog/sdl12-rtg-r15/) · [Static r15](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-r15) · [Shared r15](https://github.com/DrUiD-of-HaCra/SDL12-RTG/releases/tag/1.2.15-shared-r15)
+
+### SDL 1.2.15-RTG r15
+
+- XRGB to RGB565 conversion packs two pixels at a time.
+- RGB565 conversion preserves odd byte pitches and short rows.
+- Color-key blits use an unrolled loop.
+- The general RGBX alpha loop processes more pixels per iteration.
+- AGA combines adjacent tiles before chunky-to-planar conversion.
+- Gaps and unreported pixels keep their original contents.
+- CPU builds cover the 68020, 68030, 68040 and 68060.
+- Each CPU build comes in FPU and SoftFloat versions.
+- Separate AC68080 AMMX builds include padded copies and fills.
+- AMMX also handles selected pixel conversions, color keys and alpha.
+- SDL12RTG.library 1.16 keeps the r14 vectors and GCC stack ABI.
+
+See the [CPU, AMMX and AGA tests](validation/2026-12-29-r15-variants/README.md). Install one selected resident as `LIBS:SDL12RTG.library`.
 
 ### SDL 1.2.15-RTG r14
 

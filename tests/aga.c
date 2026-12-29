@@ -160,23 +160,61 @@ static int check_spans( struct GfxBase *GfxBase )
     return 1;
 }
 
-// Time contiguous bands and two smaller updates after a warm-up call.
+// Check tile batches, including a one-pixel gap and a gap between bands.
+static int check_tiles( struct GfxBase *GfxBase )
+{
+    SDL_Surface *s = SDL_GetVideoSurface( );
+    struct RastPort *rp = SDL_AmigaWindowAddr( )->RPort;
+    SDL_Rect tiles[20];
+    if ( SDL_FillRect( s, NULL, 42 ) || SDL_Flip( s ) || SDL_FillRect( s, NULL, 197 ) )
+    {
+        return 0;
+    }
+    for ( int i = 0; i < 20; ++i )
+    {
+        tiles[i] = (SDL_Rect){ 16 * (i%10) + (i%10 >= 5), 10 + (i/10) * 17, 16, 16 };
+    }
+    SDL_UpdateRects( s, 20, tiles );
+    WaitBlit( );
+    for ( int y = 9; y <= 43; ++y )
+    {
+        for ( int x = 0; x <= 161; ++x )
+        {
+            int hit = y >= 10 && y < 43 && y != 26 && x != 80 && x != 161;
+            if ( ReadPixel( rp, x, y ) != (hit ? 197 : 42) )
+            {
+                printf( "FAIL tile x=%d y=%d\n", x, y );
+                return 0;
+            }
+        }
+    }
+    puts( "PASS tiles and gaps" );
+    return 1;
+}
+
+// Time contiguous bands, two smaller updates and a tiled strip.
 static void measure_updates( struct GfxBase *GfxBase )
 {
     SDL_Surface *s = SDL_GetVideoSurface( );
     SDL_Rect cases[] = { { 0, 0, 320, 200 }, { 0, 16, 320, 64 },
                          { 32, 32, 128, 64 }, { 7, 16, 259, 64 } };
-    for ( int k = 0; k < 4; ++k )
+    SDL_Rect tiles[20];
+    for ( int i = 0; i < 20; ++i )
     {
-        SDL_Rect *r = &cases[k];
-        SDL_UpdateRects( s, 1, r );
+        tiles[i] = (SDL_Rect){ 16 * i, 16, 16, 64 };
+    }
+    for ( int k = 0; k < 5; ++k )
+    {
+        int count = k == 4 ? 20 : 1;
+        SDL_Rect *r = k == 4 ? tiles : &cases[k];
+        SDL_UpdateRects( s, count, r );
         WaitBlit( );
         Uint32 start = SDL_GetTicks( );
         Uint32 elapsed;
         int n = 0;
         do
         {
-            SDL_UpdateRects( s, 1, r );
+            SDL_UpdateRects( s, count, r );
             WaitBlit( );
             ++n;
             elapsed = SDL_GetTicks( ) - start;
@@ -279,7 +317,7 @@ int main( void )
              check_mode( gfx, 320, 200 ) && check_mode( gfx, 319, 199 ) &&
              ((gfx->DisplayFlags & PAL) || check_mode( gfx, 640, 200 )) &&
              check_mode( gfx, 640, 400 ) && check_mode( gfx, 320, 200 ) &&
-             check_spans( gfx ) && check_occlusion( gfx, intuition );
+             check_spans( gfx ) && check_tiles( gfx ) && check_occlusion( gfx, intuition );
     if ( ok )
     {
         measure_updates( gfx );

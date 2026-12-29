@@ -1,0 +1,5 @@
+Testing guest LOAD and STORE
+PASS AMMX instructions, byte order, CCR and address registers
+static=0 shared=0
+AttnFlags before=008f after=008f
+PASS AMMX guest

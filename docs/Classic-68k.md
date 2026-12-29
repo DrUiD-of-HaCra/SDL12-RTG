@@ -57,7 +57,20 @@ The [test client](../tests/aga-games.c) uses both games’ initialization, updat
 
 Both use the common 68k path. SDL can copy a rectangle with contiguous rows in one operation. For native Workbench RGB565 → BGRX conversion, the two source-byte lookup tables occupy 2 KiB in total and leave the low bits of each component zero. Choose Soft if you are unsure about the FPU. The [RTG results](../validation/2026-12-26-games-rtg/rtg.csv) separate copy time, presentation time and the combined operation.
 
-Use the standard library on PiStorm. The optional `-AMMX` build targets Vampire systems with AMMX and goes into a separate directory. It checks bit 10 of `ExecBase->AttnFlags` as described in the [VControl documentation](https://github.com/flype44/VControl/blob/master/DOCUMENTATION.md) before enabling vector copies. Software can change that flag, so confirm that the core supports AMMX first. The code uses the standard path when the bit is clear, either buffer lacks 8-byte alignment, rows have gaps or the copy is smaller than 128 bytes. It copies 32-byte blocks and uses `SDL_memcpy` for the tail. Overlapping regions on the same surface retain SDL’s separate overlap handling.
+Use the standard library on PiStorm. The optional `-AMMX` build targets Vampire systems with AMMX and goes into a separate directory. It checks bit 10 of `ExecBase->AttnFlags` as described in the [VControl documentation](https://github.com/flype44/VControl/blob/master/DOCUMENTATION.md) before enabling AMMX. Software can change that flag, so confirm that the core supports AMMX first. Packed copies take the standard path when the bit is clear, either buffer lacks 8-byte alignment or the copy is smaller than 128 bytes. It copies 32-byte blocks and uses `SDL_memcpy` for the tail. Overlapping regions on the same surface retain SDL’s separate overlap handling.
+
+The experimental AMMX build requires a core with all instructions in the [test kit notes](../tests/classic-readme.txt). The SDL software paths include the following operations.
+
+- RGB565 to BGRX uses four pixels per group on rows of at least 32 pixels with both addresses aligned to eight bytes. The two tables handle other rows and the final one to three pixels. The unused byte and low colour bits stay zero.
+- `SDL_FillRect` repeats an 8-, 16- or 32-bit pixel in 32-byte blocks. A scalar prefix aligns the stores. Each span needs at least 128 bytes after alignment. Contiguous rows form one span. Clipped rows with a pitch divisible by eight can be filled independently. The 24-bit path stays scalar.
+- XRGB to RGB565 uses `PACK3216` for groups of four pixels on rows of at least 32 pixels. If the source is four bytes off an eight-byte boundary after aligning the destination, `VPERM` assembles pairs from overlapping loads inside the row. Scalar code handles the edges.
+- Opaque 32-bit conversions shift or reverse channel order in pairs. Colour-key blits compare both 16-bit halves of each key and preserve matching destination pixels.
+- Per-surface and per-pixel alpha target RGBX output from XRGB/ARGB and RGBX/RGBA. Surface alpha 128 uses rounded byte averages. Combined colour key and alpha retain the scalar path.
+- Padded copies use an aligned middle section of at least 128 bytes per row when both pointers can be aligned together. Overlapping self-blits retain SDL's overlap handler.
+
+Run `blits-static` in the matching directories to check these cases. The [row blit results](../validation/2026-12-29-ammx-blits/README.md) include ordinary and cycle-exact WinUAE profiles. CE uses a configurable AMMX issue cost on the 68060 interpreter. Only physical hardware can establish the speedup on a particular Apollo core.
+
+Run `pixels-static` in the matching standard and AMMX drawers to compare RAM fills and conversion. The test verifies all RGB565 colours, clipped fills, padding and tails. It reports total milliseconds for 32 frames at 320x200 and 16 frames at 640x480. See the [functional test results](../validation/2026-12-29-ammx-pixels/README.md).
 
 After building the standard variants as described below, add the Vampire test kit with these commands.
 

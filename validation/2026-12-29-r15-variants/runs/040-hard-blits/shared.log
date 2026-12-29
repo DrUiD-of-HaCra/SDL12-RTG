@@ -1,0 +1,15 @@
+AttnFlags=807f attn080=0
+PASS 480 guarded blits
+RAM 320x200 pack565 frames=4 ms=25 hash=68e3cbb1
+RAM 320x200 swap frames=4 ms=23 hash=9c27dac5
+RAM 320x200 key frames=4 ms=20 hash=d58c09c5
+RAM 320x200 half frames=4 ms=49 hash=f31a0b75
+RAM 320x200 pixel frames=4 ms=97 hash=d3972fb9
+RAM 320x200 copy frames=4 ms=4 hash=704c07c5
+RAM 640x480 pack565 frames=4 ms=125 hash=c5ee4de5
+RAM 640x480 swap frames=4 ms=82 hash=54bd6bc5
+RAM 640x480 key frames=4 ms=104 hash=3d3023c5
+RAM 640x480 half frames=4 ms=128 hash=49507cc5
+RAM 640x480 pixel frames=4 ms=332 hash=462b36b1
+RAM 640x480 copy frames=4 ms=13 hash=589a27c5
+PASS blits

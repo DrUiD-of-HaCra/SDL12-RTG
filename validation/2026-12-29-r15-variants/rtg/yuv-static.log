@@ -1,0 +1,5 @@
+PASS 20 overlays bpp=32 pitch=252
+PASS 20 overlays bpp=24 pitch=192
+PASS 20 overlays bpp=16 pitch=128
+PASS 20 overlays bpp=8 pitch=64
+PASS YUV
